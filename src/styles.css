@@ -186,3 +186,11 @@ main { padding: 18px; max-width: 1280px; margin: 0 auto; }
   main { padding: 0; }
   .card { border: 0; }
 }
+
+/* USB 連線 */
+.usb-dot { font-size: 13px; padding: 2px 10px; border-radius: 999px; background: #0000000d; color: var(--muted); }
+.usb-dot.connected { background: #e4f3ec; color: var(--ok); font-weight: 700; }
+.usb-dot.error { background: #fbe3df; color: var(--bad); }
+.usb-log { background: #2f2a25; color: #efe7dc; border-radius: 10px; padding: 8px 10px; margin-top: 10px; font-size: 13px; font-family: Consolas, monospace; }
+.usb-log .skip { opacity: .6; }
+.code { background: #f4f1ea; border-radius: 8px; padding: 8px 10px; font-size: 12.5px; overflow-x: auto; white-space: pre; }

@@ -20,8 +20,13 @@
 - `server/aiApi.ts`：模型 `claude-opus-5-5`，結構化輸出，已開啟 server-side fallback。AI 只能用前端檢索到的段落；伺服器檢查「引用編號都在提供的段落裡」和「沒有診斷字眼」，不合格就退回規則版。
 - 提醒程度一律由規則決定，AI 只負責把說明寫得好懂。
 
+## ESP32 USB 連線
+- 「看見變化」頁 →「連接 ESP32」，用 Web Serial 讀 ESP32 每行送出的 JSON（鮑率 115200）。只支援電腦版 Chrome／Edge。
+- 範例程式：`esp32/PetLingo_Scale/PetLingo_Scale.ino`（HX711＋VL53L0X）。`#define DEMO 1` 時不接感測器也會送模擬資料，可先測連線。
+- 格式：`{"kind":"weight|food|water","value":數字,"quality":"ok|pending","reasons":[]}`、`{"kind":"zone","zone":"床底","minutes":1}`、`{"kind":"activity","minutes":1}`，可加 `"pet":"名字"`。
+
 ## 已知限制（原型）
-- 沒有接真的 ESP32 硬體，量測與攝影機節點資料用手動輸入／示範資料模擬。
+- USB 連線已用模擬序列埠測過，尚未接真的 ESP32 實測；攝影機節點的停留時間需 ESP32 自己算好再送。
 - 資料只存在瀏覽器 localStorage；照片多了可能塞滿。
 - 分享連結是「限時」（到期就打不開），但無法做到真正「一次性」——那需要伺服器。手機掃 QR 需和電腦在同一個網路。
 - 知識庫中標「PetLingo 團隊整理」的段落不是單一文獻，正式比賽前建議請老師或獸醫確認文字。

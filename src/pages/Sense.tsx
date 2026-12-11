@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { baseline, checkDay, deviation, fmt, labelOf, logFor, pendingOf, series, unitOf } from '../analysis'
 import { dayOf, hm, md, setState, today, uid, useStore, usePet, type Metric, type Reading } from '../store'
 import { LineChart, Section } from '../ui'
+import { connect, disconnect, serialSupported, useSerial } from '../serial'
 
 const KIND: Record<Metric, { name: string; unit: string; step: number; def: number }> = {
   weight: { name: '體重', unit: 'kg', step: 0.01, def: 4.2 },
@@ -50,8 +51,9 @@ export default function Sense() {
   return (
     <div className="grid2">
       <div>
-        <Section title="📡 主機量測（ESP32-S3 Sense＋HX711＋ToF 模擬）">
-          <p className="muted small">實機會自動送資料；這裡用手動輸入模擬。四腳站穩才正式紀錄；未站穩、移碗、灑出、多寵共食都會標示「待確認」，避免錯誤資料進入分析。</p>
+        <UsbPanel />
+        <Section title="✍️ 手動輸入量測（沒有接硬體時）">
+          <p className="muted small">接上 ESP32 後資料會自動進來；沒有硬體時可以在這裡手動模擬。四腳站穩才正式紀錄；未站穩、移碗、灑出、多寵共食都會標示「待確認」，避免錯誤資料進入分析。</p>
           <div className="row wrap">
             {(Object.keys(KIND) as Metric[]).map((k) => <button key={k} className={'tool' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}>{KIND[k].name}</button>)}
           </div>
@@ -150,5 +152,44 @@ function HeatMap() {
         )
       })}
     </svg>
+  )
+}
+
+function UsbPanel() {
+  const u = useSerial()
+  const pet = usePet()!
+  const ok = serialSupported()
+  const on = u.state === 'connected'
+  return (
+    <Section title="🔌 ESP32 USB 連線" right={<span className={'usb-dot ' + u.state}>{on ? `連線中・已收 ${u.count} 筆` : u.state === 'connecting' ? '連線中…' : '未連線'}</span>}>
+      {!ok ? (
+        <p className="flag">這個瀏覽器不支援 USB 連線。請在電腦上用 Chrome 或 Edge 開啟（手機、iPad、Safari、Firefox 都不支援）。</p>
+      ) : (
+        <>
+          <p className="muted small">用 USB 線把 ESP32 接到電腦 → 按「連接 ESP32」→ 選擇序列埠（通常叫 USB JTAG/serial 或 COMx）。沒寫寵物名字的資料會記在目前選的 <b>{pet.emoji}{pet.name}</b>。</p>
+          <div className="row">
+            {!on ? <button className="btn" disabled={u.state === 'connecting'} onClick={() => connect()}>連接 ESP32</button> : <button className="btn ghost" onClick={() => disconnect()}>中斷連線</button>}
+            <span className={'small ' + (u.state === 'error' ? 'flag' : 'muted')}>{u.message}</span>
+          </div>
+        </>
+      )}
+      {u.log.length > 0 && (
+        <div className="usb-log">
+          {u.log.slice(0, 8).map((l, i) => <div key={i} className={l.ok ? 'ok' : 'skip'}><span className="muted">{l.t}</span> {l.ok ? '✓' : '·'} {l.note}</div>)}
+        </div>
+      )}
+      <details className="mt">
+        <summary className="small">ESP32 要送什麼格式？</summary>
+        <p className="small">鮑率 115200，每行一段 JSON：</p>
+        <pre className="code">{`{"kind":"weight","value":4.21,"quality":"ok","reasons":[]}
+{"kind":"weight","value":3.40,"quality":"pending","reasons":["未站穩"]}
+{"kind":"food","value":18}        食物吃掉的克數
+{"kind":"water","value":45}       飲水 ml
+{"kind":"zone","zone":"床底","minutes":1}
+{"kind":"activity","minutes":1}
+可加 "pet":"蒟蒻" 指定寵物`}</pre>
+        <p className="muted small">範例程式在專案資料夾 esp32/PetLingo_Scale/PetLingo_Scale.ino。不是 JSON 的行（除錯訊息）會自動略過。</p>
+      </details>
+    </Section>
   )
 }
