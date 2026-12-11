@@ -11,6 +11,8 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.19.0",
     "@types/qrcode": "^1.5.6",
+    "mammoth": "^1.13.1",
+    "pdfjs-dist": "^6.5.438",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

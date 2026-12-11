@@ -5,21 +5,24 @@ import { decode, fgsTotal, plan } from '../decode'
 import { CAT_SIGNALS, CONTEXTS, DOG_SIGNALS, FGS_ITEMS } from '../kb'
 import { dayOf, hm, md, setState, today, uid, useStore, usePet, type DecodeResult, type Observation } from '../store'
 import { Cites, Level, Section, SourceList } from '../ui'
+import { takePrefill } from '../camera'
 
 export default function Decode() {
   const s = useStore()
   const pet = usePet()!
   const cat = pet.species === 'cat'
-  const [fgs, setFgs] = useState<(number | null)[]>([null, null, null, null, null])
-  const [signals, setSignals] = useState<string[]>([])
+  const [cam] = useState(() => takePrefill())
+  const [fgs, setFgs] = useState<(number | null)[]>(cam?.fgs ?? [null, null, null, null, null])
+  const [signals, setSignals] = useState<string[]>(cam?.signals ?? [])
   const [context, setContext] = useState<string[]>([])
-  const [note, setNote] = useState('')
+  const [note, setNote] = useState(cam?.note ?? '')
+  const [photo, setPhoto] = useState<string | null>(cam?.photo ?? null)
   const [useBase, setUseBase] = useState(true)
   const [busy, setBusy] = useState(false)
   const [res, setRes] = useState<DecodeResult | null>(null)
   const [saved, setSaved] = useState(false)
   const [lastPet, setLastPet] = useState(pet.id)
-  if (lastPet !== pet.id) { setLastPet(pet.id); setRes(null); setSignals([]); setContext([]); setFgs([null, null, null, null, null]); setNote('') }
+  if (lastPet !== pet.id) { setLastPet(pet.id); setRes(null); setSignals([]); setContext([]); setFgs([null, null, null, null, null]); setNote(''); setPhoto(null) }
 
   const check = checkDay(s, pet, today())
   const toggle = (arr: string[], set: (a: string[]) => void, v: string) => { set(arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]); setRes(null) }
@@ -31,9 +34,9 @@ export default function Decode() {
     setBusy(true); setSaved(false)
     try { setRes(await decode(input)) } finally { setBusy(false) }
   }
-  const save = () => {
+  const save = async () => {
     if (!res) return
-    const o: Observation = { id: uid(), petId: pet.id, ts: new Date().toISOString(), fgs: input.fgs, signals, context, note, result: res }
+    const o: Observation = { id: uid(), petId: pet.id, ts: new Date().toISOString(), fgs: input.fgs, signals, context, note, result: res, photo: photo ? await shrink(photo) : undefined }
     setState((x) => ({ ...x, observations: [...x.observations, o] }))
     setSaved(true)
   }
@@ -43,6 +46,12 @@ export default function Decode() {
   return (
     <div className="grid2">
       <div>
+        {photo && (
+          <Section title={cam?.by === 'ai' ? '📷 鏡頭快照（AI 已先填入看得到的線索，請確認或修改）' : '📷 鏡頭快照（請對照照片自己評分）'} right={<button className="link" onClick={() => setPhoto(null)}>移除照片</button>}>
+            <img src={photo} className="shot" alt="快照" />
+            {cam?.seen && <p className="small"><b>AI 看得到的：</b>{cam.seen}</p>}
+          </Section>
+        )}
         {cat && (
           <Section title="😺 貓咪表情：Feline Grimace Scale（FGS）" right={<span className="muted small">每項 0～2 分，看不清楚可以不評</span>}>
             {FGS_ITEMS.map((it, i) => (
@@ -95,6 +104,7 @@ export default function Decode() {
               {o.result && <Level lv={o.result.level} />}
               <span>{o.fgs?.some((v) => v !== null) ? `FGS ${fgsTotal(o.fgs)?.total}/10・` : ''}{[...o.signals, ...o.context].join('、') || '—'}</span>
               {o.note && <div className="muted small">「{o.note}」</div>}
+              {o.photo && <img src={o.photo} className="thumb" alt="" />}
               <button className="link danger" onClick={() => setState((x) => ({ ...x, observations: x.observations.filter((y) => y.id !== o.id) }))}>刪除</button>
             </div>
           ))}
@@ -102,4 +112,19 @@ export default function Decode() {
       </div>
     </div>
   )
+}
+
+function shrink(dataUrl: string, max = 360): Promise<string> {
+  return new Promise((ok) => {
+    const img = new Image()
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height))
+      const c = document.createElement('canvas')
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+      ok(c.toDataURL('image/jpeg', 0.7))
+    }
+    img.onerror = () => ok(dataUrl)
+    img.src = dataUrl
+  })
 }

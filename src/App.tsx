@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useAiMode } from './ai'
+import { useCam } from './camera'
+import Camera from './pages/Camera'
 import Decode from './pages/Decode'
+import Library from './pages/Library'
 import Home from './pages/Home'
 import Outing from './pages/Outing'
 import Passport from './pages/Passport'
@@ -13,7 +16,9 @@ import { PetSwitch } from './ui'
 const PAGES = [
   { id: 'home', name: '今日總覽', C: Home },
   { id: 'sense', name: '看見變化', C: Sense },
+  { id: 'camera', name: '鏡頭觀察', C: Camera },
   { id: 'decode', name: '毛語解碼', C: Decode },
+  { id: 'library', name: '知識庫', C: Library },
   { id: 'outing', name: '外出提醒', C: Outing },
   { id: 'passport', name: '健康護照', C: Passport },
   { id: 'vet', name: '獸醫摘要', C: Vet },
@@ -33,13 +38,14 @@ export default function App() {
   }, [])
   const s = useStore()
   const ai = useAiMode()
+  const cam = useCam()
 
   if (r.startsWith('share=')) return <SharedView code={r.slice(6)} />
 
   const id = r.split('?')[0] || 'home'
   const page = PAGES.find((p) => p.id === id) ?? PAGES[0]
   const noPets = !s.pets.length
-  const Page = noPets && page.id !== 'settings' ? Home : page.C
+  const Page = noPets && page.id !== 'settings' && page.id !== 'library' ? Home : page.C
   return (
     <div className="app">
       <header className="top">
@@ -48,6 +54,7 @@ export default function App() {
           {PAGES.map((p) => <button key={p.id} className={p.id === page.id ? 'on' : ''} onClick={() => go(p.id)}>{p.name}</button>)}
         </nav>
         <span className="grow" />
+        {cam.running && page.id !== 'camera' && <button className="cam-badge" onClick={() => go('camera')}>{cam.recording ? '● 鏡頭記錄中' : '● 鏡頭開啟中'}</button>}
         <PetSwitch />
         <span className={'aimode ' + ai} title="毛語解碼的說明方式">{ai === 'llm' ? 'AI 解碼：Claude' : 'AI 解碼：規則版'}</span>
       </header>

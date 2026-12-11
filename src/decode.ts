@@ -3,6 +3,7 @@
 import { askAI } from './ai'
 import { describe, type DayCheck } from './analysis'
 import { retrieve, type Passage } from './kb'
+import { expandQuery, hitToPassage, searchDocs } from './docs'
 import type { DecodeResult, Pet } from './store'
 
 export interface DecodeInput { pet: Pet; fgs: (number | null)[] | null; signals: string[]; context: string[]; note: string; check: DayCheck | null }
@@ -36,7 +37,12 @@ export function plan(input: DecodeInput) {
   const tags = [...input.signals, ...input.context, ...concernTags(input.check)]
   if (f) tags.push('fgs')
   if (f && f.total >= 4) tags.push('fgs-high')
-  const passages = retrieve(input.pet.species, tags, 6)
+  const builtIn = retrieve(input.pet.species, tags, 6)
+  // 使用者上傳的文件：用勾選的行為＋情境＋同義詞＋補充說明去查
+  const query = expandQuery(tags.filter((t) => !['food', 'water', 'weight', 'trend', 'fgs-high'].includes(t))) + ' ' + input.note
+  const userHits = query.trim() ? searchDocs(query, 3, input.pet.species) : []
+  const userPassages = userHits.map(hitToPassage)
+  const passages = [...builtIn, ...userPassages]
   // 被日常情境解釋得通的訊號，不列入計數
   const explained = input.signals.filter((s) => (CONTEXT_EXPLAINS[s] ?? []).some((c) => input.context.includes(c)))
   const effective = input.signals.filter((s) => !explained.includes(s))
@@ -46,7 +52,7 @@ export function plan(input: DecodeInput) {
   const fgsHigh = !!f && f.total >= 4
   const catNoFood = input.pet.species === 'cat' && (input.signals.includes('食慾下降') || concerns.some((d) => d.key === 'food'))
   if (fgsHigh || input.check?.level === 3 || (catNoFood && total >= 3)) level = 3
-  return { passages, explained, effective, level, f, fgsHigh }
+  return { passages, userPassages, query, explained, effective, level, f, fgsHigh }
 }
 
 const SUGGEST = [
@@ -57,7 +63,7 @@ const SUGGEST = [
 ]
 
 export function ruleDecode(input: DecodeInput): DecodeResult {
-  const { passages, explained, effective, level, f, fgsHigh } = plan(input)
+  const { passages, userPassages, query, explained, effective, level, f, fgsHigh } = plan(input)
   const points: DecodeResult['points'] = []
   if (f) {
     points.push({
@@ -75,6 +81,9 @@ export function ruleDecode(input: DecodeInput): DecodeResult {
     if (!hit.length) continue
     hit.forEach((s) => used.add(s))
     points.push({ text: `你觀察到「${hit.join('、')}」── ${p.title}：${firstSentence(p.text)}`, cites: [p.id] })
+  }
+  for (const p of userPassages) {
+    points.push({ text: `你的文件${p.title}提到：「${excerpt(p.text, query)}」`, cites: [p.id] })
   }
   const left = effective.filter((s) => !used.has(s))
   if (left.length) points.push({ text: `「${left.join('、')}」目前知識庫裡沒有對應的資料，所以先不解讀，只記錄下來。`, cites: [] })
@@ -95,6 +104,20 @@ export function ruleDecode(input: DecodeInput): DecodeResult {
     ? `目前沒有偵測到明顯偏離 ${input.pet.name} 平常的訊號。`
     : `共有 ${n} 項訊號${fgsHigh ? '，且 FGS 達參考切點' : ''}。單一動作不等於生病，重點是「多項變化同時出現」。`
   return { by: 'rule', summary, points, suggestion: SUGGEST[level], level }
+}
+
+/** 從段落裡挑出和查詢最相關的一句（最多 120 字） */
+export function excerpt(text: string, query: string) {
+  const q = query.toLowerCase().split(/\s+/).filter((w) => w.length >= 2)
+  const sents = text.replace(/\n/g, ' ').split(/(?<=[。！？.!?；;])\s*/).filter((x) => x.trim().length > 4)
+  let best = sents[0] ?? text, bestScore = -1
+  for (const st of sents) {
+    const l = st.toLowerCase()
+    const sc = q.reduce((a, w) => a + (l.includes(w) ? w.length : 0), 0)
+    if (sc > bestScore) { best = st; bestScore = sc }
+  }
+  best = best.trim()
+  return best.length > 120 ? best.slice(0, 118) + '…' : best
 }
 
 const firstSentence = (t: string) => { const i = t.indexOf('。'); return i > 0 ? t.slice(0, i + 1) : t }

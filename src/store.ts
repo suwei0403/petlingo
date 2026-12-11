@@ -46,6 +46,7 @@ export interface Observation {
   context: string[]
   note: string
   result?: DecodeResult
+  photo?: string
 }
 
 export interface DecodeResult {

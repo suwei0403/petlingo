@@ -17,7 +17,32 @@ const SYSTEM = `你是「毛語蒟蒻 PetLingo」寵物健康軌跡系統裡的�
 3. 單一動作不等於生病；若某訊號已被日常情境解釋（例如剛吃完而舔嘴），要說明先不當成壓力訊號。
 4. 提醒程度已由系統規則決定（會告訴你），suggestion 要和它一致，不可以更嚴重也不可以更輕微。
 5. 用台灣繁體中文、口語、溫和、具體。summary 一到兩句（60 字內），points 2～5 點、每點 70 字內，suggestion 一到兩句。
+6. 不要提到你是 AI 模型或任何公司名稱。
+7. 編號 D 開頭的段落來自飼主自己上傳的文件（可能是英文論文），引用時用中文轉述重點，不要整段照抄，也不可以說出段落裡沒有的內容。`
+
+const VISION_SYSTEM = `你是「毛語蒟蒻 PetLingo」的鏡頭觀察助手。飼主用鏡頭拍下毛孩，請你只整理「照片裡看得到」的身體姿勢與表情線索，幫飼主填觀察表，最後由飼主自己確認。
+
+必須遵守：
+1. 只描述看得到的事實（姿勢、位置、耳朵、眼睛、尾巴、是否在進食等），不猜情緒、不診斷、不說病名。
+2. signals 只能從提供的清單中挑選，而且必須是照片中「明確看得到」的；不確定就不要選。像「食慾下降」「活動減少」這類一張照片看不出來的，絕對不要選。
+3. fgs（只限貓、而且臉部清楚可見）：五項依序為耳朵位置、眼睛瞇緊、口鼻緊繃、鬍鬚位置、頭部位置，0＝沒有、1＝中度或不確定、2＝明顯；看不清楚的那一項填 -1。不是貓、或看不到臉，五項全部填 -1。
+4. 照片模糊、太暗、或看不到毛孩時，seen 要直接說明，signals 給空陣列，fgs 全部 -1。
+5. seen 用台灣繁體中文，80 字以內；note 一句話提醒「單張照片只能參考，請以實際觀察為準」之類。
 6. 不要提到你是 AI 模型或任何公司名稱。`
+
+interface VisionTask { task: 'vision'; image: string; species: string; petName: string; allowed: string[] }
+
+const visionSchema = {
+  type: 'object',
+  properties: {
+    seen: { type: 'string' },
+    signals: { type: 'array', items: { type: 'string' } },
+    fgs: { type: 'array', items: { type: 'integer' } },
+    note: { type: 'string' },
+  },
+  required: ['seen', 'signals', 'fgs', 'note'],
+  additionalProperties: false,
+}
 
 interface DecodeTask {
   task: 'decode'
@@ -81,7 +106,38 @@ function check(out: { summary: string; points: { text: string; cites: string[] }
 let client: Anthropic | null = null
 const getClient = () => (client ??= new Anthropic())
 
-async function run(t: DecodeTask) {
+async function runVision(t: VisionTask) {
+  const m = /^data:image\/jpeg;base64,(.+)$/.exec(t.image ?? '')
+  if (!m) throw new Error('bad image')
+  const res = await getClient().beta.messages.create({
+    model: MODEL,
+    max_tokens: 8000,
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: visionSchema } },
+    system: VISION_SYSTEM,
+    messages: [{
+      role: 'user',
+      content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: m[1] } },
+        { type: 'text', text: `毛孩：${t.petName}（${t.species}）\n可以選的訊號清單：${t.allowed.join('、')}\n請整理這張照片。` },
+      ],
+    }],
+  })
+  if (res.stop_reason === 'refusal') throw new Error('refusal')
+  const text = res.content.find((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')?.text
+  if (!text) throw new Error('empty')
+  const out = JSON.parse(text) as { seen: string; signals: string[]; fgs: number[]; note: string }
+  if (BANNED.test(out.seen + out.note)) throw new Error('guard')
+  const allowed = new Set(t.allowed)
+  out.signals = out.signals.filter((x) => allowed.has(x))
+  out.fgs = Array.from({ length: 5 }, (_, i) => { const v = out.fgs[i]; return v === 0 || v === 1 || v === 2 ? v : -1 })
+  if (t.species !== '貓') out.fgs = [-1, -1, -1, -1, -1]
+  return out
+}
+
+async function run(t: DecodeTask | VisionTask) {
+  if (t.task === 'vision') return runVision(t)
   if (t.task !== 'decode') throw new Error('unknown task')
   const res = await getClient().beta.messages.create({
     model: MODEL,
@@ -118,10 +174,10 @@ export function aiApi(): Plugin {
     if (!req.url?.startsWith('/api/ai')) return next()
     if (req.method === 'GET') return send(200, { configured: hasCred(), model: MODEL })
     let raw = ''
-    req.on('data', (c) => { raw += c; if (raw.length > 1_000_000) req.destroy() })
+    req.on('data', (c) => { raw += c; if (raw.length > 6_000_000) req.destroy() })
     req.on('end', async () => {
       try {
-        send(200, await run(JSON.parse(raw) as DecodeTask))
+        send(200, await run(JSON.parse(raw) as DecodeTask | VisionTask))
       } catch (e) {
         let why = 'error'
         if (e instanceof Anthropic.AuthenticationError) why = 'auth'

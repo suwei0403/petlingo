@@ -1,6 +1,16 @@
 import type { ReactNode } from 'react'
 import { LEVELS } from './analysis'
 import { KB, SOURCES } from './kb'
+import { findChunk, useDocs } from './docs'
+
+/** 引用編號 → 標題、內容、出處（內建 K01… 或使用者文件 D1-3…） */
+function lookup(id: string) {
+  const p = KB.find((k) => k.id === id)
+  if (p) return { title: p.title, text: p.text, cite: SOURCES[p.src].cite }
+  const u = findChunk(id)
+  if (u) return { title: `《${u.doc.title}》${u.chunk.page ? `第 ${u.chunk.page} 頁` : ''}`, text: u.chunk.text, cite: `你上傳的文件：${u.doc.name}` }
+  return null
+}
 import { md, setState, useStore } from './store'
 
 export function Level({ lv, big }: { lv: number; big?: boolean }) {
@@ -68,20 +78,21 @@ export function LineChart({ points, band, unit, height = 150, levels }: {
 export function Cites({ ids }: { ids: string[] }) {
   if (!ids.length) return null
   return <span className="cites">{ids.map((id) => {
-    const p = KB.find((k) => k.id === id)
-    return <a key={id} href={'#src-' + id} title={p ? `${p.title}｜${SOURCES[p.src].cite}` : id}>[{id}]</a>
+    const p = lookup(id)
+    return <a key={id} className={id.startsWith('D') ? 'mine' : ''} href={'#src-' + id} title={p ? `${p.title}｜${p.cite}` : id}>[{id}]</a>
   })}</span>
 }
 
 export function SourceList({ ids }: { ids: string[] }) {
-  const ps = ids.map((id) => KB.find((k) => k.id === id)).filter((p) => !!p)
+  useDocs()
+  const ps = ids.map((id) => { const p = lookup(id); return p && { id, ...p } }).filter((p) => !!p)
   if (!ps.length) return null
   return (
     <details className="sources" open>
       <summary>引用來源（{ps.length}）</summary>
       <ol>
         {ps.map((p) => (
-          <li key={p.id} id={'src-' + p.id}><b>[{p.id}] {p.title}</b>：{p.text}<br /><span className="muted small">出處：{SOURCES[p.src].cite}</span></li>
+          <li key={p.id} id={'src-' + p.id}><b>[{p.id}] {p.title}</b>：{p.text.length > 400 ? p.text.slice(0, 400) + '…' : p.text}<br /><span className="muted small">出處：{p.cite}</span></li>
         ))}
       </ol>
     </details>
