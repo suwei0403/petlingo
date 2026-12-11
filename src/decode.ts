@@ -27,6 +27,8 @@ function concernTags(check: DayCheck | null): string[] {
     else if (d.key === 'weight') t.push('weight')
     else if (d.key === 'water') t.push('water')
     else if (d.key.startsWith('zone:')) t.push('躲藏增加')
+    else if (d.key === 'pose:eat') t.push('食慾下降')
+    else if (d.key === 'pose:lowHead') t.push('fgs')
   }
   if (t.length) t.push('trend')
   return t

@@ -29,6 +29,18 @@
 - 「鏡頭觀察」頁用手機／筆電鏡頭（`src/camera.ts`）：畫面前後差異＝動靜、和「背景照」差異＝在場；每分鐘結算，寫入今天的活動分鐘與該區停留分鐘。切到其他頁仍持續記錄。
 - 拍快照 →（電腦版＋金鑰）Claude 只整理照片中看得到的姿勢、從清單挑訊號、貓臉清楚時給 FGS 初評 → 帶到毛語解碼由飼主確認。網頁版沒有 AI，改為帶照片自己評分。
 
+## 骨架點偵測（src/pose.ts）
+- 「鏡頭觀察」頁按「開啟骨架點」：瀏覽器內用 onnxruntime-web（wasm）跑兩個公開模型，影像不上傳：
+  - `public/models/yolox_nano.onnx`：YOLOX-nano（COCO，Apache-2.0，Megvii）找出貓（類別 15）或狗（16）。
+  - `public/models/rtmpose-m_ap10k_256.onnx`：RTMPose-m（OpenMMLab，Apache-2.0）在 AP-10K 動物姿勢資料集訓練，17 個關鍵點。**AP-10K 資料集限非商業用途**，正式商用前要換模型或重新訓練。
+  - `public/ort/`：onnxruntime-web 的 wasm 檔（版本需和 package.json 的 onnxruntime-web 一致）。
+- 每秒一次：頭（鼻／眼）比肩膀低超過身體長度 15%＝低頭；畫面中心左右折返＝徘徊。
+- 開始記錄時每分鐘結算到 `DayLog.pose`（看得到、低頭、進食姿勢、徘徊分鐘），那天看得到 30 分鐘以上才進「看見變化」的個體基準比對。
+- 也可上傳照片分析（沒有鏡頭時可測）。第一次開啟約下載 58 MB。
+
+## AI 看連拍（VLM）
+- 「🎞️ 連拍 4 張」間隔 2 秒，連同每張的骨架點數據一起送 Claude（`server/aiApi.ts` 的 vision 任務，`images[]` 1–4 張），回傳看得到的事實、這幾秒的動作（behavior）、訊號與 FGS；仍禁止診斷字詞，結果帶到毛語解碼由飼主確認。需要電腦版＋金鑰；網頁版沒有。
+
 ## ESP32 USB 連線
 - 「看見變化」頁 →「連接 ESP32」，用 Web Serial 讀 ESP32 每行送出的 JSON（鮑率 115200）。只支援電腦版 Chrome／Edge。
 - 範例程式：`esp32/PetLingo_Scale/PetLingo_Scale.ino`（HX711＋VL53L0X）。`#define DEMO 1` 時不接感測器也會送模擬資料，可先測連線。

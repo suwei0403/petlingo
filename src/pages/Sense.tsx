@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { baseline, checkDay, deviation, fmt, labelOf, logFor, pendingOf, series, unitOf } from '../analysis'
+import { baseline, checkDay, deviation, fmt, labelOf, logFor, pendingOf, POSE_KEYS, series, unitOf } from '../analysis'
 import { dayOf, hm, md, setState, today, uid, useStore, usePet, type Metric, type Reading } from '../store'
 import { LineChart, Section } from '../ui'
 import { connect, disconnect, serialSupported, useSerial } from '../serial'
@@ -45,7 +45,8 @@ export default function Sense() {
 
   const ser = series(s, pet.id, T, 30)
   const lv = ser.map((d) => checkDay(s, pet, d.date).level)
-  const tkeys = ['weight', 'food', 'water', 'activity', ...s.zones.map((z) => 'zone:' + z.name)]
+  const hasPose = s.days.some((d) => d.petId === pet.id && d.pose)
+  const tkeys = ['weight', 'food', 'water', 'activity', ...s.zones.map((z) => 'zone:' + z.name), ...(hasPose ? POSE_KEYS : [])]
   const todayRs = s.readings.filter((r) => r.petId === pet.id && dayOf(r.ts) === T).sort((a, b) => b.ts.localeCompare(a.ts))
 
   return (

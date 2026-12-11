@@ -2,13 +2,14 @@
 // 原則：只有一項改變 → 先記錄不提醒；多項同時偏離 → 才提高提醒程度；疾病診斷交給獸醫師。
 import { addDays, type DayLog, type Pet, type Reading, type State, type Zone } from './store'
 
-export type Key = string // weight | food | water | activity | zone:床底
+export type Key = string // weight | food | water | activity | zone:床底 | pose:lowHead | pose:eat | pose:pacing
 export interface DayValues { date: string; values: Record<Key, number | undefined>; pending: number }
 
-export const LABEL: Record<string, string> = { weight: '體重', food: '食量', water: '飲水', activity: '活動' }
+export const LABEL: Record<string, string> = { weight: '體重', food: '食量', water: '飲水', activity: '活動', 'pose:lowHead': '低頭時間', 'pose:eat': '進食姿勢', 'pose:pacing': '徘徊' }
+export const POSE_KEYS = ['pose:lowHead', 'pose:eat', 'pose:pacing'] as const
 export const UNIT: Record<string, string> = { weight: 'kg', food: 'g', water: 'ml', activity: '分鐘' }
 export const labelOf = (k: Key) => (k.startsWith('zone:') ? `${k.slice(5)}停留` : LABEL[k])
-export const unitOf = (k: Key) => (k.startsWith('zone:') ? '分鐘' : UNIT[k])
+export const unitOf = (k: Key) => (k.startsWith('zone:') || k.startsWith('pose:') ? '分鐘' : UNIT[k])
 export const fmt = (k: Key, v: number | undefined) => (v === undefined ? '—' : k === 'weight' ? v.toFixed(2) : String(Math.round(v)))
 
 /** 把一天的量測整理成一組數字；「待確認」與「已捨棄」不納入 */
@@ -47,6 +48,11 @@ function computeDay(s: State, petId: string, date: string): DayValues {
     activity: log?.activity,
   }
   for (const z of s.zones) values['zone:' + z.name] = log ? log.zones[z.name] ?? 0 : undefined
+  // 骨架點：那天有開骨架（看得到 30 分鐘以上）才算一筆，避免只開一下就被當成「平常很少」
+  const p = log?.pose && log.pose.seen >= 30 ? log.pose : undefined
+  values['pose:lowHead'] = p?.lowHead
+  values['pose:eat'] = p?.eat
+  values['pose:pacing'] = p?.pacing
   return { date, values, pending: rs.filter((r) => r.quality === 'pending').length }
 }
 const localDate = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -59,10 +65,10 @@ const median = (a: number[]) => { const b = [...a].sort((x, y) => x - y); const 
 
 export interface Base { med: number; spread: number; n: number }
 /** 地板值：避免平常很穩定時，一點點波動就被當成偏離 */
-const FLOOR: Record<string, number> = { weight: 0.04, food: 4, water: 12, activity: 8, zone: 6 }
+const FLOOR: Record<string, number> = { weight: 0.04, food: 4, water: 12, activity: 8, zone: 6, pose: 5 }
 /** 至少要變化這麼多（相對值）才算偏離 */
-const REL: Record<string, number> = { weight: 0.02, food: 0.2, water: 0.25, activity: 0.25, zone: 0.5 }
-const fam = (k: Key) => (k.startsWith('zone:') ? 'zone' : k)
+const REL: Record<string, number> = { weight: 0.02, food: 0.2, water: 0.25, activity: 0.25, zone: 0.5, pose: 0.5 }
+const fam = (k: Key) => (k.startsWith('zone:') ? 'zone' : k.startsWith('pose:') ? 'pose' : k)
 
 export const MIN_DAYS = 7
 export const BASE_DAYS = 21
@@ -81,6 +87,7 @@ export type Dir = 'down' | 'up' | 'both'
 /** 哪個方向的改變值得在意 */
 export function concernDir(key: Key, zones: Zone[]): Dir {
   if (key === 'water') return 'both' // 喝太多、喝太少都值得留意
+  if (key === 'pose:lowHead' || key === 'pose:pacing') return 'up' // 低頭、徘徊變多才在意
   if (key.startsWith('zone:')) return zones.find((z) => 'zone:' + z.name === key)?.hide ? 'up' : 'both'
   return 'down'
 }
@@ -91,7 +98,7 @@ export function deviation(key: Key, value: number | undefined, base: Base | null
   const z = (value - base.med) / base.spread
   const rel = base.med ? (value - base.med) / base.med : value > 0 ? 1 : 0
   const f = fam(key)
-  const bigEnough = f === 'zone' ? Math.abs(value - base.med) >= 15 && Math.abs(rel) >= REL.zone : Math.abs(rel) >= REL[f]
+  const bigEnough = f === 'zone' ? Math.abs(value - base.med) >= 15 && Math.abs(rel) >= REL.zone : f === 'pose' ? Math.abs(value - base.med) >= 10 && Math.abs(rel) >= REL.pose : Math.abs(rel) >= REL[f]
   const flagged = Math.abs(z) >= 2.5 && bigEnough
   const d = concernDir(key, zones)
   const concern = flagged && (d === 'both' || (d === 'down' ? z < 0 : z > 0))
@@ -151,7 +158,7 @@ export function describe(d: Dev) {
   const k = d.key
   const pct = Math.round(Math.abs(d.rel) * 100)
   const dir = d.value >= d.base.med ? '多' : '少'
-  if (k.startsWith('zone:')) return `${labelOf(k)} ${fmt(k, d.value)} 分鐘（平常約 ${fmt(k, d.base.med)} 分鐘）`
+  if (k.startsWith('zone:') || k.startsWith('pose:')) return `${labelOf(k)} ${fmt(k, d.value)} 分鐘（平常約 ${fmt(k, d.base.med)} 分鐘）`
   return `${labelOf(k)}比平常${dir} ${pct}%（${fmt(k, d.value)} vs 平常 ${fmt(k, d.base.med)} ${unitOf(k)}）`
 }
 

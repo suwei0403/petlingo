@@ -20,27 +20,31 @@ const SYSTEM = `你是「毛語蒟蒻 PetLingo」寵物健康軌跡系統裡的�
 6. 不要提到你是 AI 模型或任何公司名稱。
 7. 編號 D 開頭的段落來自飼主自己上傳的文件（可能是英文論文），引用時用中文轉述重點，不要整段照抄，也不可以說出段落裡沒有的內容。`
 
-const VISION_SYSTEM = `你是「毛語蒟蒻 PetLingo」的鏡頭觀察助手。飼主用鏡頭拍下毛孩，請你只整理「照片裡看得到」的身體姿勢與表情線索，幫飼主填觀察表，最後由飼主自己確認。
+const VISION_SYSTEM = `你是「毛語蒟蒻 PetLingo」的鏡頭觀察助手（視覺語言模型）。飼主用鏡頭拍下毛孩，可能是一張快照，也可能是依時間順序、間隔約 2 秒的連拍。請你只整理「照片裡看得到」的身體姿勢、表情與動作線索，幫飼主填觀察表，最後由飼主自己確認。
+
+可能會附上「骨架點」資料：這是飼主電腦上的動物姿勢模型（AP-10K 17 個關鍵點）自動找出的位置與「頭是否低於肩膀」，模型可能認錯，只能當參考；和照片不一致時，以照片為準，並在 seen 裡說明。
 
 必須遵守：
-1. 只描述看得到的事實（姿勢、位置、耳朵、眼睛、尾巴、是否在進食等），不猜情緒、不診斷、不說病名。
+1. 只描述看得到的事實（姿勢、位置、耳朵、眼睛、尾巴、是否在進食、走動或休息等），不猜情緒、不診斷、不說病名。
+1-1. behavior：連拍時描述這幾秒內的動作變化（例如「低頭靠近碗、持續咀嚼」「在畫面中來回走動」「趴著不動」），60 字以內；只有一張照片時描述當下的姿勢。
 2. signals 只能從提供的清單中挑選，而且必須是照片中「明確看得到」的；不確定就不要選。像「食慾下降」「活動減少」這類一張照片看不出來的，絕對不要選。
 3. fgs（只限貓、而且臉部清楚可見）：五項依序為耳朵位置、眼睛瞇緊、口鼻緊繃、鬍鬚位置、頭部位置，0＝沒有、1＝中度或不確定、2＝明顯；看不清楚的那一項填 -1。不是貓、或看不到臉，五項全部填 -1。
 4. 照片模糊、太暗、或看不到毛孩時，seen 要直接說明，signals 給空陣列，fgs 全部 -1。
 5. seen 用台灣繁體中文，80 字以內；note 一句話提醒「單張照片只能參考，請以實際觀察為準」之類。
 6. 不要提到你是 AI 模型或任何公司名稱。`
 
-interface VisionTask { task: 'vision'; image: string; species: string; petName: string; allowed: string[] }
+interface VisionTask { task: 'vision'; image?: string; images?: string[]; pose?: string[]; species: string; petName: string; allowed: string[] }
 
 const visionSchema = {
   type: 'object',
   properties: {
     seen: { type: 'string' },
+    behavior: { type: 'string' },
     signals: { type: 'array', items: { type: 'string' } },
     fgs: { type: 'array', items: { type: 'integer' } },
     note: { type: 'string' },
   },
-  required: ['seen', 'signals', 'fgs', 'note'],
+  required: ['seen', 'behavior', 'signals', 'fgs', 'note'],
   additionalProperties: false,
 }
 
@@ -107,8 +111,17 @@ let client: Anthropic | null = null
 const getClient = () => (client ??= new Anthropic())
 
 async function runVision(t: VisionTask) {
-  const m = /^data:image\/jpeg;base64,(.+)$/.exec(t.image ?? '')
-  if (!m) throw new Error('bad image')
+  const imgs = (t.images?.length ? t.images : t.image ? [t.image] : []).slice(0, 4)
+  const datas = imgs.map((x) => /^data:image\/jpeg;base64,(.+)$/.exec(x ?? '')?.[1])
+  if (!datas.length || datas.some((x) => !x)) throw new Error('bad image')
+  const multi = datas.length > 1
+  const content: Anthropic.Beta.BetaContentBlockParam[] = []
+  datas.forEach((d, i) => {
+    if (multi) content.push({ type: 'text', text: `第 ${i + 1} 張（約第 ${i * 2} 秒）${t.pose?.[i] ? '，骨架點：' + t.pose[i] : ''}` })
+    content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: d! } })
+  })
+  if (!multi && t.pose?.[0]) content.push({ type: 'text', text: '骨架點：' + t.pose[0] })
+  content.push({ type: 'text', text: `毛孩：${t.petName}（${t.species}）\n可以選的訊號清單：${t.allowed.join('、')}\n請整理${multi ? '這組連拍' : '這張照片'}。` })
   const res = await getClient().beta.messages.create({
     model: MODEL,
     max_tokens: 8000,
@@ -116,19 +129,13 @@ async function runVision(t: VisionTask) {
     fallbacks: 'default',
     output_config: { effort: 'low', format: { type: 'json_schema', schema: visionSchema } },
     system: VISION_SYSTEM,
-    messages: [{
-      role: 'user',
-      content: [
-        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: m[1] } },
-        { type: 'text', text: `毛孩：${t.petName}（${t.species}）\n可以選的訊號清單：${t.allowed.join('、')}\n請整理這張照片。` },
-      ],
-    }],
+    messages: [{ role: 'user', content }],
   })
   if (res.stop_reason === 'refusal') throw new Error('refusal')
   const text = res.content.find((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')?.text
   if (!text) throw new Error('empty')
-  const out = JSON.parse(text) as { seen: string; signals: string[]; fgs: number[]; note: string }
-  if (BANNED.test(out.seen + out.note)) throw new Error('guard')
+  const out = JSON.parse(text) as { seen: string; behavior: string; signals: string[]; fgs: number[]; note: string }
+  if (BANNED.test(out.seen + out.behavior + out.note)) throw new Error('guard')
   const allowed = new Set(t.allowed)
   out.signals = out.signals.filter((x) => allowed.has(x))
   out.fgs = Array.from({ length: 5 }, (_, i) => { const v = out.fgs[i]; return v === 0 || v === 1 || v === 2 ? v : -1 })

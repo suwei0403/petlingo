@@ -35,6 +35,8 @@ export interface DayLog {
   date: string // YYYY-MM-DD
   activity: number // 活動分鐘
   zones: Record<string, number> // 區域 → 停留分鐘
+  /** 骨架點（鏡頭觀察開啟骨架時才有）：看得到的分鐘、低頭分鐘、進食姿勢分鐘、徘徊分鐘 */
+  pose?: { seen: number; lowHead: number; eat: number; pacing: number }
 }
 
 export interface Observation {
