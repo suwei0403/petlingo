@@ -1,0 +1,105 @@
+import { useEffect, useState } from 'react'
+import { isConfigured, useAiMode } from '../ai'
+import { demoState } from '../demo'
+import { replaceState, setState, uid, useStore, type Pet, type State } from '../store'
+import { Section } from '../ui'
+
+const CONDS = ['心臟病', '呼吸道', '關節', '過重', '腎臟', '皮膚']
+const newPet = (): Pet => ({ id: uid(), name: '', species: 'cat', breed: '', birth: `${new Date().getFullYear() - 2}-01`, sex: '公', neutered: true, brachy: false, coat: '短毛', conditions: [], emoji: '🐱' })
+
+export default function Settings() {
+  const s = useStore()
+  const ai = useAiMode()
+  const [edit, setEdit] = useState<Pet | null>(s.pets.length ? null : newPet())
+  const [cfg, setCfg] = useState<boolean | null>(null)
+  useEffect(() => { isConfigured().then(setCfg) }, [])
+
+  const savePet = () => {
+    if (!edit || !edit.name.trim()) return
+    setState((x) => {
+      const exists = x.pets.some((p) => p.id === edit.id)
+      return { ...x, pets: exists ? x.pets.map((p) => (p.id === edit.id ? edit : p)) : [...x.pets, edit], activePet: x.activePet || edit.id }
+    })
+    setEdit(null)
+  }
+  const delPet = (p: Pet) => {
+    if (!confirm(`刪除 ${p.name} 和牠所有的紀錄？這無法復原。`)) return
+    setState((x) => ({
+      ...x, pets: x.pets.filter((y) => y.id !== p.id), readings: x.readings.filter((r) => r.petId !== p.id), days: x.days.filter((r) => r.petId !== p.id),
+      observations: x.observations.filter((r) => r.petId !== p.id), records: x.records.filter((r) => r.petId !== p.id), outings: x.outings.filter((r) => r.petId !== p.id),
+      activePet: x.activePet === p.id ? '' : x.activePet,
+    }))
+  }
+  const exportJson = () => {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(s)], { type: 'application/json' }))
+    a.download = `PetLingo備份_${new Date().toISOString().slice(0, 10)}.json`
+    a.click()
+  }
+  const importJson = async (f?: File) => {
+    if (!f) return
+    try { const d = JSON.parse(await f.text()) as State; if (!Array.isArray(d.pets)) throw 0; if (confirm('用備份檔取代目前所有資料？')) replaceState(d) } catch { alert('這不是 PetLingo 的備份檔。') }
+  }
+
+  return (
+    <div className="grid2">
+      <div>
+        <Section title="🐾 我的毛孩" right={<button className="btn sm" onClick={() => setEdit(newPet())}>＋ 新增</button>}>
+          {s.pets.map((p) => (
+            <div key={p.id} className="pend">
+              <span className="pet-mid">{p.emoji}</span><b>{p.name}</b><span className="muted small">{p.breed}</span>
+              <span className="grow" />
+              <button className="link" onClick={() => setEdit({ ...p })}>編輯</button>
+              <button className="link danger" onClick={() => delPet(p)}>刪除</button>
+            </div>
+          ))}
+          {edit && (
+            <div className="pet-form">
+              <div className="row"><input placeholder="名字" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+                <select value={edit.species} onChange={(e) => setEdit({ ...edit, species: e.target.value as Pet['species'], emoji: e.target.value === 'cat' ? '🐱' : '🐶' })}><option value="cat">貓</option><option value="dog">狗</option></select></div>
+              <div className="row"><input placeholder="品種" value={edit.breed} onChange={(e) => setEdit({ ...edit, breed: e.target.value })} />
+                <input type="month" value={edit.birth} onChange={(e) => setEdit({ ...edit, birth: e.target.value })} title="出生年月" /></div>
+              <div className="row wrap checks">
+                <select style={{ width: 'auto' }} value={edit.sex} onChange={(e) => setEdit({ ...edit, sex: e.target.value as Pet['sex'] })}><option>公</option><option>母</option></select>
+                <select style={{ width: 'auto' }} value={edit.coat} onChange={(e) => setEdit({ ...edit, coat: e.target.value as Pet['coat'] })}><option>短毛</option><option>長毛</option><option>厚毛</option></select>
+                <label><input type="checkbox" checked={edit.neutered} onChange={(e) => setEdit({ ...edit, neutered: e.target.checked })} /> 已結紮</label>
+                <label><input type="checkbox" checked={edit.brachy} onChange={(e) => setEdit({ ...edit, brachy: e.target.checked })} /> 短吻（如法鬥、巴哥、波斯貓）</label>
+              </div>
+              <div className="chips">{CONDS.map((c) => <button key={c} className={edit.conditions.includes(c) ? 'on' : ''} onClick={() => setEdit({ ...edit, conditions: edit.conditions.includes(c) ? edit.conditions.filter((x) => x !== c) : [...edit.conditions, c] })}>{c}</button>)}</div>
+              <p className="muted small">上面是獸醫曾告知的狀況，用在外出提醒的風險評估。</p>
+              <div className="row"><button className="btn" onClick={savePet}>儲存</button>{s.pets.length > 0 && <button className="btn ghost" onClick={() => setEdit(null)}>取消</button>}</div>
+            </div>
+          )}
+        </Section>
+
+        <Section title="🗺️ 家裡的觀察區域（攝影機節點）">
+          {s.zones.map((z, i) => (
+            <div key={i} className="row">
+              <input value={z.name} onChange={(e) => setState((x) => ({ ...x, zones: x.zones.map((y, j) => (j === i ? { ...y, name: e.target.value } : y)) }))} />
+              <label className="small nowrap"><input type="checkbox" style={{ width: 'auto' }} checked={z.hide} onChange={(e) => setState((x) => ({ ...x, zones: x.zones.map((y, j) => (j === i ? { ...y, hide: e.target.checked } : y)) }))} /> 躲藏處</label>
+              <button className="link danger" onClick={() => setState((x) => ({ ...x, zones: x.zones.filter((_, j) => j !== i) }))}>移除</button>
+            </div>
+          ))}
+          <button className="btn sm ghost mt" onClick={() => setState((x) => ({ ...x, zones: [...x.zones, { name: '新區域', hide: false }] }))}>＋ 新增區域</button>
+          <p className="muted small">標成「躲藏處」的區域（例如床底），停留時間「增加」才會被當成需要留意的訊號。</p>
+        </Section>
+      </div>
+      <div>
+        <Section title="🔎 毛語解碼的 AI">
+          <label className="row"><input type="checkbox" style={{ width: 'auto' }} checked={s.settings.cloudAI} onChange={(e) => setState((x) => ({ ...x, settings: { ...x.settings, cloudAI: e.target.checked } }))} /> 使用 Claude 撰寫解碼說明（只會送出勾選的行為與檢索到的段落，不送照片）</label>
+          <p className="small">狀態：{cfg === null ? '檢查中…' : cfg ? (ai === 'local' ? '已設定金鑰，但上次呼叫失敗，暫用規則版' : '已設定金鑰 ✓') : location.hostname.endsWith('github.io') ? '網頁版沒有伺服器，使用規則版（所有裝置都能用）。要用 Claude 請在電腦上執行本機版。' : '未設定金鑰，使用規則版（離線也能用）'}</p>
+          <p className="muted small">設定方式：在程式資料夾建立 <code>.env</code>，寫入 <code>ANTHROPIC_API_KEY=你的金鑰</code>，再重新啟動。AI 只能根據知識庫段落說明、每點都要標引用；伺服器會檢查引用與診斷字眼，不合格就自動改用規則版。</p>
+        </Section>
+        <Section title="💾 資料">
+          <div className="row wrap">
+            <button className="btn" onClick={() => confirm('載入示範資料會取代目前所有資料，確定？') && replaceState(demoState())}>載入示範資料</button>
+            <button className="btn ghost" onClick={exportJson}>匯出備份</button>
+            <label className="btn ghost">匯入備份<input type="file" accept="application/json" hidden onChange={(e) => importJson(e.target.files?.[0])} /></label>
+            <button className="btn danger" onClick={() => confirm('清除所有資料？這無法復原。') && replaceState({ ...demoState(), pets: [], readings: [], days: [], observations: [], records: [], outings: [], activePet: '' })}>清除全部</button>
+          </div>
+          <p className="muted small">所有資料只存在這台電腦的瀏覽器（localStorage）。示範資料的日期會跟著今天自動調整。</p>
+        </Section>
+      </div>
+    </div>
+  )
+}
