@@ -41,6 +41,15 @@
 ## AI 看連拍（VLM）
 - 「🎞️ 連拍 4 張」間隔 2 秒，連同每張的骨架點數據一起送 Claude（`server/aiApi.ts` 的 vision 任務，`images[]` 1–4 張），回傳看得到的事實、這幾秒的動作（behavior）、訊號與 FGS；仍禁止診斷字詞，結果帶到毛語解碼由飼主確認。需要電腦版＋金鑰；網頁版沒有。
 
+## 網頁版的 Claude（Cloudflare 中繼伺服器）
+GitHub Pages 只能放網頁檔，金鑰不能寫進網頁，所以另外用 Cloudflare Worker（`worker/`）當中繼：
+- 金鑰（`ANTHROPIC_API_KEY`）和「AI 通行碼」（`ACCESS_CODE`）都存在 Cloudflare 的加密設定裡，不在程式碼中。
+- 只接受 `worker/wrangler.toml` 的 `ALLOWED_ORIGINS` 列出的網址；要帶正確的通行碼；同一個 IP 每分鐘最多 30 次。
+- Prompt 與輸出把關和本機版共用 `server/core.ts`，兩邊行為一樣。
+- 第一次設定／換金鑰／換通行碼：雙擊 `設定AI中繼伺服器-Windows.bat`。
+- 使用者在網頁版「設定」頁輸入通行碼（只存在那台裝置）就能用 AI 解碼和 AI 看圖。
+- 費用依 Claude API 用量計費，建議在 Claude Console 設定每月用量上限。
+
 ## ESP32 USB 連線
 - 「看見變化」頁 →「連接 ESP32」，用 Web Serial 讀 ESP32 每行送出的 JSON（鮑率 115200）。只支援電腦版 Chrome／Edge。
 - 範例程式：`esp32/PetLingo_Scale/PetLingo_Scale.ino`（HX711＋VL53L0X）。`#define DEMO 1` 時不接感測器也會送模擬資料，可先測連線。

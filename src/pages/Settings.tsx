@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { isConfigured, useAiMode } from '../ai'
+import { getCode, isConfigured, isWeb, setCode, testCode, useAiMode, useAiWhy } from '../ai'
 import { demoState } from '../demo'
 import { replaceState, setState, uid, useStore, type Pet, type State } from '../store'
 import { Section } from '../ui'
@@ -12,6 +12,7 @@ export default function Settings() {
   const ai = useAiMode()
   const [edit, setEdit] = useState<Pet | null>(s.pets.length ? null : newPet())
   const [cfg, setCfg] = useState<boolean | null>(null)
+  const why = useAiWhy()
   useEffect(() => { isConfigured().then(setCfg) }, [])
 
   const savePet = () => {
@@ -87,8 +88,12 @@ export default function Settings() {
       <div>
         <Section title="🔎 毛語解碼的 AI">
           <label className="row"><input type="checkbox" style={{ width: 'auto' }} checked={s.settings.cloudAI} onChange={(e) => setState((x) => ({ ...x, settings: { ...x.settings, cloudAI: e.target.checked } }))} /> 使用 Claude 撰寫解碼說明（只會送出勾選的行為與檢索到的段落，不送照片）</label>
-          <p className="small">狀態：{cfg === null ? '檢查中…' : cfg ? (ai === 'local' ? '已設定金鑰，但上次呼叫失敗，暫用規則版' : '已設定金鑰 ✓') : location.hostname.endsWith('github.io') ? '網頁版沒有伺服器，使用規則版（所有裝置都能用）。要用 Claude 請在電腦上執行本機版。' : '未設定金鑰，使用規則版（離線也能用）'}</p>
-          <p className="muted small">設定方式：在程式資料夾建立 <code>.env</code>，寫入 <code>ANTHROPIC_API_KEY=你的金鑰</code>，再重新啟動。AI 只能根據知識庫段落說明、每點都要標引用；伺服器會檢查引用與診斷字眼，不合格就自動改用規則版。</p>
+          {isWeb() && <WebCode onChange={() => { setCfg(null); isConfigured().then(setCfg) }} />}
+          <p className="small">狀態：{cfg === null ? '檢查中…' : cfg ? (ai === 'local' ? `可以使用，但上次呼叫失敗（${WHY[why] ?? why}），暫用規則版` : '可以使用 Claude ✓') : isWeb() ? (getCode() ? '中繼伺服器還沒設定好或連不上，使用規則版' : '沒有輸入 AI 通行碼，使用規則版（所有功能仍可用）') : '未設定金鑰，使用規則版（離線也能用）'}</p>
+          {isWeb()
+            ? <p className="muted small">網頁版透過 Cloudflare 中繼伺服器呼叫 Claude，金鑰放在伺服器上、網頁看不到；通行碼只存在這台裝置，不會進備份檔。同一個網路每分鐘最多 30 次。</p>
+            : <p className="muted small">設定方式：在程式資料夾建立 <code>.env</code>，寫入 <code>ANTHROPIC_API_KEY=你的金鑰</code>，再重新啟動。</p>}
+          <p className="muted small">AI 只能根據知識庫段落說明、每點都要標引用；伺服器會檢查引用與診斷字眼，不合格就自動改用規則版。</p>
         </Section>
         <Section title="💾 資料">
           <div className="row wrap">
@@ -100,6 +105,29 @@ export default function Settings() {
           <p className="muted small">所有資料只存在這台電腦的瀏覽器（localStorage）。示範資料的日期會跟著今天自動調整。</p>
         </Section>
       </div>
+    </div>
+  )
+}
+
+const WHY: Record<string, string> = { code: '通行碼不對', too_many: '太頻繁，請等一分鐘', origin: '網址不在允許清單', not_configured: '伺服器還沒設定金鑰', offline: '連不上網路', rate_limit: 'Claude 忙碌中', auth: '伺服器金鑰無效', guard: 'AI 回答沒通過檢查' }
+
+function WebCode({ onChange }: { onChange: () => void }) {
+  const [v, setV] = useState(getCode())
+  const [msg, setMsg] = useState('')
+  const save = async () => {
+    setCode(v)
+    if (!v.trim()) { setMsg('已清除通行碼。'); onChange(); return }
+    setMsg('檢查中…')
+    const r = await testCode()
+    setMsg({ ok: '✓ 通行碼正確，這台裝置可以使用 Claude 了。', code: '✗ 通行碼不對。', off: '中繼伺服器還沒設定金鑰。', error: '連不上中繼伺服器。' }[r])
+    onChange()
+  }
+  return (
+    <div className="row wrap">
+      <span className="small nowrap">AI 通行碼</span>
+      <input type="password" autoComplete="off" style={{ width: 180 }} value={v} onChange={(e) => setV(e.target.value)} placeholder="向老師索取" />
+      <button className="btn sm" onClick={save}>儲存並測試</button>
+      {msg && <span className="small">{msg}</span>}
     </div>
   )
 }

@@ -1,0 +1,19 @@
+# 毛語蒟蒻 PetLingo 的 Claude 中繼伺服器（Cloudflare Worker）
+# 金鑰與通行碼用 wrangler secret 設定，不寫在這個檔案裡。
+name = "petlingo-ai"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# 允許呼叫的網頁來源（逗號分隔）
+ALLOWED_ORIGINS = "https://suwei0403.github.io,http://localhost:5191"
+
+# 每個 IP 每分鐘最多 30 次（同一間教室共用一個 IP），避免被大量呼叫
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60

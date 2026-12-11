@@ -106,7 +106,7 @@ export default function Camera() {
     }, 90000)
     setBusy('')
     if (r) setVis(r)
-    else setMsg('目前無法使用 AI 看照片（網頁版沒有伺服器，或電腦版沒有設定金鑰）。可以帶著照片到毛語解碼，自己對照評分。')
+    else setMsg('目前無法使用 AI 看照片（網頁版請到「設定」輸入 AI 通行碼；電腦版要設定金鑰）。可以帶著照片到毛語解碼，自己對照評分。')
   }
   const shot = frames[frames.length - 1]
   const toDecode = (withAi: boolean) => {
@@ -219,7 +219,7 @@ export default function Camera() {
               <button className="btn sm ghost" onClick={toPassport}>存到健康護照</button>
             </div>
           )}
-          {ai === 'local' && frames.length > 0 && !vis && <p className="muted small">AI 看圖需要電腦版＋Claude 金鑰；網頁版請用「自己評分」。骨架點不需要金鑰。</p>}
+          {ai === 'local' && frames.length > 0 && !vis && <p className="muted small">AI 看圖需要 Claude：網頁版請到「設定」輸入 AI 通行碼，電腦版要設定金鑰；沒有的話請用「自己評分」。骨架點不需要。</p>}
           {msg && <p className="small">{msg}</p>}
           {vis && (
             <div className="vis">
