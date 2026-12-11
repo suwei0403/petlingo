@@ -28,4 +28,4 @@
 
 ## 網頁版（GitHub Pages）
 - 網址：https://suwei0403.github.io/petlingo/ （任何裝置的瀏覽器都能開；毛語解碼為規則版）
-- 更新網頁：改完程式後在這個資料夾執行 `npm run build`，再把 `dist` 內容推到 `gh-pages` 分支（`deploy-pages.sh`）。
+- 更新網頁：改完程式後雙擊 `更新網頁-Windows.bat`（會自動編譯並上傳）。
