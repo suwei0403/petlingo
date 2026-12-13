@@ -1,0 +1,35 @@
+/* 今日總覽 — 由該頁負責的人維護；共用元件放在 src/styles.css */
+/* 首頁 */
+.home { max-width: 860px; margin: 30px auto; text-align: center; }
+.home h1 { font-size: 42px; }
+.home h1 span { font-size: 24px; color: var(--muted); font-weight: 500; }
+.lead { font-size: 20px; }
+.flow { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px; margin: 18px 0; }
+.flow b { background: var(--paper); border: 1px solid var(--line); padding: 5px 12px; border-radius: 999px; }
+.flow em { color: var(--muted); margin: 0 6px; font-style: normal; }
+.hero { display: grid; grid-template-columns: 1fr 1.3fr; gap: 18px; border-width: 2px; }
+.hero-l { display: flex; gap: 14px; align-items: center; }
+.hero h2 small { font-size: 15px; font-weight: 400; }
+.q { font-size: 19px; color: var(--pri-d); font-weight: 700; margin: 4px 0 0; }
+.hero-r p { margin: 6px 0; }
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.metric { background: var(--paper); border: 1.5px solid var(--line); border-radius: var(--radius); padding: 10px 14px; display: flex; flex-direction: column; }
+.metric.bad { border-color: var(--bad); background: #fdf1ef; }
+.metric.odd { border-color: #8fb0d3; }
+.m-l { color: var(--muted); font-size: 14px; }
+.metric b { font-size: 26px; }
+.metric b small { font-size: 14px; color: var(--muted); font-weight: 400; }
+.m-b { font-size: 13px; color: var(--muted); }
+.m-b em { font-style: normal; margin-left: 6px; font-weight: 700; }
+.m-b em.up { color: #b86622; } .m-b em.down { color: #4f7398; }
+.strip { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; }
+.cell { border: 1.5px solid; border-radius: 8px; padding: 4px 2px; text-align: center; font-size: 12px; display: flex; flex-direction: column; }
+.cell b { font-size: 11px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.tiles button { background: var(--paper); border: 1.5px solid var(--line); border-radius: var(--radius); padding: 16px; cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 4px; transition: transform .15s; }
+.tiles button:hover { transform: translateY(-3px); border-color: var(--pri); }
+.tiles b { font-size: 18px; }
+.tiles span { color: var(--muted); font-size: 14px; }
+.principle { text-align: center; color: var(--ok); font-weight: 700; font-size: 17px; }
+
+@media (max-width: 900px) { .hero { grid-template-columns: 1fr; } .strip { grid-template-columns: repeat(7, 1fr); } }

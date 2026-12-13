@@ -1,0 +1,32 @@
+/* 毛語解碼／知識庫／設定 — 由該頁負責的人維護；共用元件放在 src/styles.css */
+/* 解碼 */
+.fgs { margin-bottom: 8px; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 2px; }
+.seg button { border: 1.5px solid var(--line); background: #fff; border-radius: 10px; padding: 4px 6px; cursor: pointer; font-size: 13px; text-align: left; }
+.seg button span { display: inline-block; width: 20px; height: 20px; border-radius: 50%; background: #0000000d; text-align: center; font-weight: 700; margin-right: 4px; }
+.seg button.on { border-color: var(--pri); background: #d9823b1c; font-weight: 700; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { border: 1.5px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.chips button.on { border-color: var(--pri); background: var(--pri); color: #fff; }
+.chips button.ctx.on { border-color: var(--acc); background: var(--acc); }
+.result { border: 2px solid var(--acc); }
+.points { padding-left: 22px; }
+.points li { margin-bottom: 6px; }
+.suggest { background: #fff7ec; border-radius: 10px; padding: 8px 12px; font-weight: 700; }
+.obs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+
+
+/* 知識庫 */
+.doc { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.hit { border-bottom: 1px dashed var(--line); padding: 8px 0; }
+.hit p { margin: 4px 0; }
+label.btn.disabled { opacity: .5; pointer-events: none; }
+
+
+/* USB 連線 */
+.usb-dot { font-size: 13px; padding: 2px 10px; border-radius: 999px; background: #0000000d; color: var(--muted); }
+.usb-dot.connected { background: #e4f3ec; color: var(--ok); font-weight: 700; }
+.usb-dot.error { background: #fbe3df; color: var(--bad); }
+.usb-log { background: #2f2a25; color: #efe7dc; border-radius: 10px; padding: 8px 10px; margin-top: 10px; font-size: 13px; font-family: Consolas, monospace; }
+.usb-log .skip { opacity: .6; }
+

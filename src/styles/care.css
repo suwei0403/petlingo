@@ -1,0 +1,37 @@
+/* 外出提醒／健康護照／獸醫摘要 — 由該頁負責的人維護；共用元件放在 src/styles.css */
+/* 外出 */
+.wx { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wx label { font-size: 14px; color: var(--muted); }
+.outing { border-width: 2px; }
+.out-lv { font-size: 40px; font-weight: 900; }
+.outing ul { padding-left: 20px; margin: 4px 0 10px; }
+
+
+/* 護照 */
+.passport-h { display: flex; gap: 14px; align-items: center; }
+.remind { padding: 4px 0; }
+.remind.late { color: var(--bad); font-weight: 700; }
+.thumb { height: 40px; border-radius: 6px; }
+.timeline .rec { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); align-items: flex-start; }
+.rec-i { font-size: 22px; }
+.photo { max-width: 220px; border-radius: 10px; margin-top: 6px; display: block; }
+.pet-form { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 4px; }
+
+
+/* 獸醫摘要 */
+.vet-page { max-width: 980px; margin: 0 auto; }
+.share { display: flex; gap: 16px; align-items: flex-start; }
+.share img { width: 200px; height: 200px; }
+.vet h3 { margin-top: 16px; color: var(--pri-d); }
+.vet-h { display: flex; justify-content: space-between; gap: 10px; border-bottom: 2px solid var(--ink); padding-bottom: 8px; flex-wrap: wrap; }
+.vet-h p { margin: 0; }
+.top3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.t3 { border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; position: relative; }
+.t3.bad { border-color: var(--bad); background: #fdf1ef; }
+.t3 .n { position: absolute; right: 10px; top: 6px; color: var(--muted); font-weight: 800; }
+.t3 .big { font-size: 28px; font-weight: 800; }
+.daily td, .daily th { text-align: center; }
+.vet-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.vet ul { padding-left: 18px; margin: 4px 0; font-size: 14px; }
+
+@media (max-width: 900px) { .vet-cols { grid-template-columns: 1fr; } .top3 { grid-template-columns: 1fr; } }

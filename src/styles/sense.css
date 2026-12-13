@@ -1,0 +1,13 @@
+/* 看見變化 — 由該頁負責的人維護；共用元件放在 src/styles.css */
+/* 看見變化 */
+.pend { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px dashed var(--line); flex-wrap: wrap; }
+.heat { width: 100%; height: auto; }
+.hz-n { font-size: 17px; font-weight: 700; fill: var(--ink); }
+.hz-v { font-size: 26px; font-weight: 800; fill: var(--ink); }
+.hz-b { font-size: 14px; fill: var(--muted); }
+.zone-in { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px; margin-top: 8px; }
+.zone-in label { display: flex; gap: 6px; align-items: center; font-size: 14px; white-space: nowrap; }
+.zone-in input { width: 80px; }
+.chart { width: 100%; height: auto; }
+.tick { font-size: 11px; fill: var(--muted); }
+

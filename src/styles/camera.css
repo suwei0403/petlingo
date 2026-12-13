@@ -1,0 +1,25 @@
+/* 鏡頭觀察 — 由該頁負責的人維護；共用元件放在 src/styles.css */
+/* 鏡頭 */
+.cam { position: relative; background: #2f2a25; border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 9; }
+.cam video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cam video.off { display: none; }
+.cam-off { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: #d8cfc3; padding: 20px; }
+.cam-meter { position: absolute; left: 8px; top: 8px; display: flex; gap: 6px; }
+.cam-meter span { background: #000a; color: #fff; font-size: 13px; padding: 2px 8px; border-radius: 999px; }
+.timeline-bar { display: flex; gap: 2px; align-items: flex-end; height: 30px; margin-top: 8px; background: #f4f1ea; border-radius: 6px; padding: 4px; overflow: hidden; }
+.timeline-bar i { flex: 0 0 6px; height: 4px; background: #d9cfc2; border-radius: 2px; }
+.timeline-bar i.pr { height: 12px; background: #f0c39a; }
+.timeline-bar i.mv { height: 22px; background: var(--pri); }
+.shot { width: 100%; border-radius: 10px; display: block; }
+.vis { background: #f4f8fc; border: 1.5px solid #c6d7ea; border-radius: 12px; padding: 10px 14px; margin-top: 10px; }
+.vis p { margin: 4px 0; }
+.cam-badge { border: 0; background: #fbe3df; color: var(--bad); font-weight: 700; font-size: 13px; border-radius: 999px; padding: 3px 10px; cursor: pointer; }
+.cam-pose { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.pose-live { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.pose-live span { background: #f4f1ea; border-radius: 999px; padding: 2px 10px; font-size: 13px; }
+.burst { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.burst figure { margin: 0; }
+.burst img { width: 100%; border-radius: 8px; display: block; }
+.burst figcaption { font-size: 12px; color: var(--muted); text-align: center; }
+.timeline-bar i.lw { box-shadow: inset 0 -4px 0 #e0b100; }
+.timeline-bar i.pc { box-shadow: inset 0 -4px 0 var(--bad); }
