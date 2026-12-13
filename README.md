@@ -52,11 +52,13 @@ GitHub Pages 只能放網頁檔，金鑰不能寫進網頁，所以另外用 Clo
 
 ## ESP32 USB 連線
 - 「看見變化」頁 →「連接 ESP32」，用 Web Serial 讀 ESP32 每行送出的 JSON（鮑率 115200）。只支援電腦版 Chrome／Edge。
-- 範例程式：`esp32/PetLingo_Scale/PetLingo_Scale.ino`（HX711＋VL53L0X）。`#define DEMO 1` 時不接感測器也會送模擬資料，可先測連線。
-- 格式：`{"kind":"weight|food|water","value":數字,"quality":"ok|pending","reasons":[]}`、`{"kind":"zone","zone":"床底","minutes":1}`、`{"kind":"activity","minutes":1}`，可加 `"pet":"名字"`。
+- 韌體 v2：`esp32/PetLingo_Scale/`（三顆 HX711：體重台、食物碗、水碗＋VL53L0X）。所有設定都在 `config.h`；接線、校正、判斷規則見 [`esp32/README.md`](esp32/README.md)。
+- 模式：`MODE_AUTO`（預設，有接的感測器實測、全沒接就送模擬資料）、`MODE_REAL`、`MODE_DEMO`。
+- 韌體會自己判斷未站穩、不在秤上範圍、移碗、灑出、多寵共食、認不出是哪隻，並靠體重分辨寵物（帶 `"pet"`），網頁收到後自動列為「待確認」。
+- 格式：`{"kind":"weight|food|water","value":數字,"quality":"ok|pending","reasons":[],"flags":["spill"],"pet":"名字"}`、`{"kind":"hello",...}`、`{"kind":"refill",...}`、`{"kind":"error",...}`、`{"kind":"zone","zone":"床底","minutes":1}`、`{"kind":"activity","minutes":1}`。完整說明在 `src/serial.ts` 開頭。
 
 ## 已知限制（原型）
-- USB 連線已用模擬序列埠測過，尚未接真的 ESP32 實測；攝影機節點的停留時間需 ESP32 自己算好再送。
+- USB 連線與韌體 v2 已用模擬序列埠和電腦端模擬測過、可編譯，尚未接真的 ESP32 實測，判斷門檻需實機微調；攝影機節點的停留時間需 ESP32 自己算好再送。
 - 資料只存在瀏覽器 localStorage；照片多了可能塞滿。
 - 分享連結是「限時」（到期就打不開），但無法做到真正「一次性」——那需要伺服器。手機掃 QR 需和電腦在同一個網路。
 - 知識庫中標「PetLingo 團隊整理」的段落不是單一文獻，正式比賽前建議請老師或獸醫確認文字。
