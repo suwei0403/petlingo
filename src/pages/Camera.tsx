@@ -6,6 +6,7 @@ import { CAT_SIGNALS, DOG_SIGNALS, FGS_ITEMS } from '../kb'
 import { annotate, describePose, drawPose, loadPose, poseForAI, runPose, type PoseResult } from '../pose'
 import { setState, today, uid, useStore } from '../store'
 import { Section } from '../ui'
+import MergePanel from '../components/MergePanel'
 
 interface Vision { seen: string; behavior?: string; signals: string[]; fgs: number[]; note: string }
 /** 一張要給 AI 看的畫面：原圖（給 AI）、畫了骨架的圖（給人看）、骨架文字 */
@@ -124,7 +125,7 @@ export default function Camera() {
     setMsg('已存到健康護照。')
   }
 
-  if (!s.pets.length) return <div className="empty">請先到「設定」新增毛孩，或在首頁載入示範資料。</div>
+  if (!s.pets.length) return <div><div className="empty">請先到「設定」新增毛孩，或在首頁載入示範資料。也可以直接合併其他鏡頭的資料（會一起帶入毛孩）。</div><MergePanel /></div>
   const marks = c.marks.slice(-60)
   const L = c.last
   return (
@@ -243,6 +244,7 @@ export default function Camera() {
             </div>
           )}
         </Section>
+        <MergePanel />
       </div>
     </div>
   )

@@ -109,3 +109,33 @@
   .cm-form { grid-template-columns: minmax(0, 1fr); }
   .cm-acts .btn { flex: 1 1 auto; }
 }
+
+/* ---------- 多鏡頭合併 ---------- */
+.merge { scroll-margin-top: 80px; }
+.merge-anchor { position: relative; top: -80px; }
+.merge h4 { margin: 0 0 var(--s-2); font-size: var(--fs-sm); color: var(--ink); }
+.merge-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--s-4); margin-top: var(--s-3); }
+.merge-col { min-width: 0; padding: var(--s-3); background: var(--paper-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.merge-col select { width: auto; max-width: 100%; }
+.merge-name, .merge-paste { display: grid; gap: 4px; margin-top: var(--s-2); }
+.merge-name input, .merge-paste textarea { font-size: max(16px, 1rem); }
+.merge-paste textarea { margin-top: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.merge-paste + .btn { margin-top: var(--s-2); }
+.merge-out { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-3); align-items: start; margin-top: var(--s-3); animation: merge-in var(--dur-base, .25s) ease-out both; }
+.merge-qr { display: block; inline-size: 180px; block-size: 180px; padding: 8px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); image-rendering: pixelated; }
+.merge-noqr { grid-column: 1 / -1; margin: 0; }
+.merge-out-b { min-width: 0; }
+.merge-out-b p { margin-top: 0; }
+.merge-confirm { margin: var(--s-3) 0; padding: var(--s-3) var(--s-4); border: 2px solid var(--acc); border-radius: var(--radius-sm); background: #fff; box-shadow: var(--shadow-2, 0 4px 14px #0000001a); animation: merge-in var(--dur-base, .25s) ease-out both; }
+.merge-confirm > p:first-child { margin-top: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.merge-nodes { list-style: none; margin: var(--s-2) 0; padding: 0; display: grid; gap: 6px; }
+.merge-nodes li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; padding: 6px 10px; background: var(--paper-2); border-radius: var(--radius-sm); }
+.merge-msg { margin: var(--s-2) 0; }
+.merge-note { margin-bottom: 0; }
+@keyframes merge-in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .merge-out, .merge-confirm { animation: none; } }
+@media (max-width: 479.98px) {
+  .merge-out { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
+  .merge-out .row { justify-content: center; }
+  .merge-col select, .merge-col .row .btn { flex: 1 1 auto; }
+}

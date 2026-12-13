@@ -149,3 +149,13 @@
   .lc-xl.alt { display: none; }
 }
 .sense details > summary { list-style-position: inside; }
+
+/* 熱區資料來源（多鏡頭合併） */
+.hz-src { margin-top: var(--s-3); padding: var(--s-2) var(--s-3); background: var(--paper-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.hz-src p { margin: 0 0 6px; }
+.hz-src ul { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 4px; }
+.hz-src li { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; min-width: 0; }
+.hz-src-n { font-weight: 650; font-size: var(--fs-sm); }
+.hz-src .tag { margin-left: 6px; }
+.hz-src-empty { margin: var(--s-3) 0 0; }
+.zone-in .zone-cam { margin-left: 6px; font-weight: 500; color: var(--muted); font-size: var(--fs-xs); }
