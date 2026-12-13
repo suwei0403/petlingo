@@ -1,7 +1,6 @@
 // 獸醫端一分鐘摘要＋限時分享連結。
 // 分享內容整包壓縮後放在網址 # 後面（不經過任何伺服器、不含照片），並帶到期時間。
 import { checkDay, describe, fmt, labelOf, LEVELS, series, unitOf, windowStats } from './analysis'
-import { decodeData, encodeData } from './codec'
 import { addDays, ageText, dayOf, hm, today, type Pet, type State } from './store'
 
 export interface VetSummary {
@@ -66,7 +65,21 @@ export function buildSummary(s: State, pet: Pet, n: 7 | 14): VetSummary {
 export const levelName = (lv: number) => LEVELS[lv]?.name ?? ''
 
 // ---- 壓縮成網址 ----
-export async function encodeShare(sum: VetSummary, hours: number) {
-  return encodeData({ ...sum, exp: Date.now() + hours * 3600_000 })
+const b64url = (u: Uint8Array) => { let s = ''; u.forEach((c) => (s += String.fromCharCode(c))); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') }
+const unb64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
+
+async function pipe(data: Uint8Array, t: CompressionStream | DecompressionStream) {
+  const stream = new Blob([data as BlobPart]).stream().pipeThrough(t)
+  return new Uint8Array(await new Response(stream).arrayBuffer())
 }
-export const decodeShare = (code: string) => decodeData<VetSummary>(code)
+
+export async function encodeShare(sum: VetSummary, hours: number) {
+  const payload = { ...sum, exp: Date.now() + hours * 3600_000 }
+  // 小數點縮短，網址才不會太長
+  const json = JSON.stringify(payload, (_k, v) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v))
+  return b64url(await pipe(new TextEncoder().encode(json), new CompressionStream('deflate-raw')))
+}
+export async function decodeShare(code: string): Promise<VetSummary> {
+  const raw = await pipe(unb64url(code), new DecompressionStream('deflate-raw'))
+  return JSON.parse(new TextDecoder().decode(raw))
+}
