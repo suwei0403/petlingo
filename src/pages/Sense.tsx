@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import { go } from '../App'
 import { baseline, checkDay, deviation, fmt, labelOf, LEVELS, logFor, pendingOf, POSE_KEYS, series, unitOf } from '../analysis'
 import { dayOf, hm, md, setState, today, uid, useStore, usePet, type Metric, type Reading } from '../store'
 import { LineChart, Section } from '../ui'
+import { setTotal, sourcesOf } from '../merge'
 import { connect, disconnect, serialSupported, useSerial } from '../serial'
 
 const KIND: Record<Metric, { name: string; unit: string; step: number; def: number }> = {
@@ -39,7 +41,7 @@ export default function Sense() {
   const log = logFor(s, pet.id, T)
   const setZone = (name: string, v: number) => setState((x) => {
     const cur = x.days.find((d) => d.petId === pet.id && d.date === T) ?? { petId: pet.id, date: T, activity: 0, zones: {} }
-    const next = name === '__activity' ? { ...cur, activity: v } : { ...cur, zones: { ...cur.zones, [name]: v } }
+    const next = setTotal(cur, name, v)
     return { ...x, days: [...x.days.filter((d) => !(d.petId === pet.id && d.date === T)), next] }
   })
 
@@ -121,6 +123,7 @@ export default function Sense() {
       <div>
         <Section title="🗺️ 毛孩生活熱區圖（今天 vs 平常）" right={<span className="muted small">攝影機環境觀察節點</span>}>
           <HeatMap />
+          <Sources />
           <details className="mt zone-d">
             <summary>手動輸入今天的停留時間（模擬節點）</summary>
             <div className="zone-in">
@@ -168,6 +171,28 @@ function HeatMap() {
         )
       })}
     </ul>
+  )
+}
+
+/** 今天的熱區資料來自哪幾支鏡頭（多鏡頭合併後） */
+function Sources() {
+  const s = useStore()
+  const pet = usePet()!
+  const src = sourcesOf(logFor(s, pet.id, today()))
+  if (!src.length) return <p className="muted small hz-src-empty">還沒有鏡頭資料。到<button className="link" onClick={() => go('camera')}>鏡頭觀察</button>開始記錄；有好幾支鏡頭時，可以在那裡把它們合併成同一張熱區圖。</p>
+  return (
+    <div className="hz-src">
+      <p className="small"><b>今天的資料來自 {src.length} 支鏡頭</b>{src.length > 1 && <span className="muted">（同一分鐘只算一次）</span>}</p>
+      <ul>
+        {src.map((n) => (
+          <li key={n.id}>
+            <span className="hz-src-n">📷 {n.name}{n.mine && <span className="tag">這台</span>}</span>
+            <span className="muted small">{n.zones.length ? n.zones.map((z) => `${z.name} ${z.min} 分`).join('、') : '沒有停留'}・活動 {n.act} 分{!n.mine && n.at ? `・${hm(new Date(n.at).toISOString())} 更新` : ''}</span>
+          </li>
+        ))}
+      </ul>
+      <button className="link" onClick={() => go('camera')}>合併其他鏡頭的資料 →</button>
+    </div>
   )
 }
 

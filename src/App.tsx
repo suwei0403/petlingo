@@ -58,10 +58,12 @@ export default function App() {
 
   if (r.startsWith('share=')) return <SharedView code={r.slice(6)} />
 
-  const id = r.split('?')[0] || 'home'
+  // #merge=…：別台鏡頭的 QR Code／連結 → 到鏡頭觀察頁確認合併
+  const merging = r.startsWith('merge=')
+  const id = merging ? 'camera' : r.split('?')[0] || 'home'
   const page = PAGES.find((p) => p.id === id) ?? PAGES[0]
   const noPets = !s.pets.length
-  const Page = noPets && page.id !== 'settings' && page.id !== 'library' ? Home : page.C
+  const Page = noPets && !merging && page.id !== 'settings' && page.id !== 'library' ? Home : page.C
   const moreOn = !(TABS as readonly string[]).includes(page.id)
   const item = (p: (typeof PAGES)[number], label: string = p.name) => (
     <button key={p.id} className={'nav-item' + (p.id === page.id ? ' on' : '')} aria-current={p.id === page.id ? 'page' : undefined} onClick={() => go(p.id)}>

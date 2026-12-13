@@ -6,6 +6,7 @@
 // 另外可開啟「骨架點」（src/pose.ts）：每秒找一次貓狗的 17 個關鍵點，統計低頭、進食姿勢、徘徊分鐘。
 import { useSyncExternalStore } from 'react'
 import { loadPose, runPose, type PoseResult } from './pose'
+import { recordMinute } from './merge'
 import { getState, setState, today, type DayLog } from './store'
 
 const W = 64, H = 48
@@ -212,11 +213,11 @@ function settleMinute() {
     const T = today()
     setState((x) => {
       const cur: DayLog = x.days.find((y) => y.petId === st.petId && y.date === T) ?? { petId: st.petId, date: T, activity: 0, zones: {} }
-      const p = cur.pose ?? { seen: 0, lowHead: 0, eat: 0, pacing: 0 }
-      const next: DayLog = {
-        ...cur, activity: cur.activity + (movingMin ? 1 : 0), zones: { ...cur.zones, ...(presentMin && st.zone ? { [st.zone]: (cur.zones[st.zone] ?? 0) + 1 } : {}) },
-        ...(poseOn ? { pose: { seen: p.seen + 1, lowHead: p.lowHead + (lowMin ? 1 : 0), eat: p.eat + (eatMin ? 1 : 0), pacing: p.pacing + (pacingMin ? 1 : 0) } } : {}),
-      }
+      // 記在這台裝置的節點（哪一分鐘、哪一區），之後和其他鏡頭合併時才不會重複計算
+      const next = recordMinute(cur, new Date((minuteStart + Date.now()) / 2), {
+        moving: movingMin, zone: presentMin && st.zone ? st.zone : null,
+        pose: poseOn ? { seen: 1, lowHead: lowMin ? 1 : 0, eat: eatMin ? 1 : 0, pacing: pacingMin ? 1 : 0 } : null,
+      })
       return { ...x, days: [...x.days.filter((y) => !(y.petId === st.petId && y.date === T)), next] }
     })
     if (movingMin) added.activity++

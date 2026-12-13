@@ -8,6 +8,7 @@
 // 可選欄位 "pet":"蒟蒻"（寵物名字）；沒寫就記在目前選擇的寵物。
 // quality 沒寫就當 ok；reasons 有內容就自動變成「待確認」。
 import { useSyncExternalStore } from 'react'
+import { addExtra } from './merge'
 import { getState, setState, today, uid, type Metric, type Reading } from './store'
 
 interface Port {
@@ -72,7 +73,7 @@ export function handleLine(line: string) {
     const T = today()
     setState((x) => {
       const cur = x.days.find((d) => d.petId === pet.id && d.date === T) ?? { petId: pet.id, date: T, activity: 0, zones: {} }
-      const next = kind === 'activity' ? { ...cur, activity: cur.activity + minutes } : { ...cur, zones: { ...cur.zones, [zone]: (cur.zones[zone] ?? 0) + minutes } }
+      const next = addExtra(cur, kind === 'activity' ? '__activity' : zone, minutes)
       return { ...x, days: [...x.days.filter((d) => !(d.petId === pet.id && d.date === T)), next] }
     })
     log(text, true, `${pet.emoji}${pet.name} ${kind === 'activity' ? '活動' : zone + '停留'} +${minutes} 分鐘`)
