@@ -60,7 +60,7 @@ server/
   aiApi.ts         本機 Vite 中介層，呼叫 Claude
 worker/
   src/index.ts     Cloudflare Worker 中繼伺服器
-esp32/PetLingo_Scale/PetLingo_Scale.ino   ESP32 範例韌體
+esp32/PetLingo_Scale/   ESP32 韌體 v2（設定在 config.h）
 public/models/     兩個 ONNX 模型
 ```
 
@@ -115,44 +115,40 @@ GitHub Pages 只能放靜態網頁，金鑰不能放進網頁，所以另外用 
 - **🔗 離線限時連結**：資料壓縮在網址裡，不經過伺服器；只能等到期，不能撤銷，也放不下照片（會註明省略了幾張）。中繼伺服器沒設定、沒通行碼或沒網路時自動改用這種。
 - 開啟安全分享（一次就好）：`cd worker && npx wrangler kv namespace create SHARES`，把印出的 id 填進 `wrangler.toml` 最下面被註解的 `[[kv_namespaces]]`（取消註解），再 `npx wrangler deploy`。產生分享需要「AI 通行碼」，防止陌生人塞資料；獸醫讀取不需要。
 
-## ESP32 感測器
+## ESP32 感測器（韌體 v2）
 
-### 硬體
-- 主板：XIAO ESP32-S3 Sense
-- 體重秤：HX711（DT → GPIO 1，SCK → GPIO 2）
-- 食物秤：HX711（DT → GPIO 3，SCK → GPIO 4）
-- 距離感測：VL53L0X（I2C，SDA → GPIO 5，SCL → GPIO 6）
-- 飲水秤：同樣接一顆 HX711。目前範例韌體尚未實作，腳位不夠時可換板子或改用背面腳位。
+韌體在 `esp32/PetLingo_Scale/`，所有要改的設定（模式、腳位、校正係數、空碗重量、寵物名單、判斷門檻）都在 `config.h`。完整的材料、接線、擺放、校正與判斷規則見 [`esp32/README.md`](esp32/README.md)。
 
-腳位定義在 `PetLingo_Scale.ino` 最上方，依實際接法修改。
+### 硬體與接線（XIAO ESP32-S3，全部接 3.3 V）
+| 用途 | DT／SDA | SCK／SCL |
+|---|---|---|
+| 體重台 HX711 | D0（GPIO1） | D1（GPIO2） |
+| 食物碗秤 HX711 | D2（GPIO3） | D3（GPIO4） |
+| 水碗秤 HX711 | D8（GPIO7） | D9（GPIO8） |
+| VL53L0X（I2C） | D4（GPIO5） | D5（GPIO6） |
 
-### 韌體燒錄
-1. Arduino IDE 安裝 ESP32 開發板套件，選擇 **XIAO_ESP32S3**。
-2. 程式庫管理員安裝 **HX711**（作者 bogde）與 **VL53L0X**（作者 Pololu）。
-3. 工具 → **USB CDC On Boot → Enabled**（否則 USB 不會送出序列資料）。
-4. 先保持 `#define DEMO 1`，不接感測器也會送模擬資料，可先測試網頁連線。
-5. 感測器接好並校正後，改成 `#define DEMO 0`。
-
-### 校正
-- `W_CAL`（體重，單位 kg）與 `F_CAL`（食物，單位 g）是校正係數。放已知重量的物品，調整到讀數正確為止。
-- 開機時 `tare()` 會歸零，開機時秤上不能有東西。
+### 燒錄
+1. Arduino IDE 安裝 ESP32 開發板套件，選擇 **XIAO_ESP32S3**，工具 → **USB CDC On Boot → Enabled**。
+2. 程式庫管理員安裝 **HX711**（bogde）與 **VL53L0X**（Pololu）。
+3. 模式：`MODE_AUTO`（預設，有接的感測器實測、全沒接就送模擬資料）、`MODE_REAL`、`MODE_DEMO`。
 
 ### 連接網頁
-1. 用 USB 連接 ESP32，開啟「看見變化」頁。
-2. 按「連接 ESP32」，選擇序列埠。鮑率 115200。
+用 USB 連接 ESP32，開啟「看見變化」頁，按「連接 ESP32」選擇序列埠（鮑率 115200，只支援電腦版 Chrome／Edge）。網頁會顯示裝置模式與各感測器狀態。
 
-### 資料格式（每行一筆 JSON）
+### 自動判斷「待確認」
+韌體會自己判斷未站穩、不在秤上範圍、移碗、灑出、多寵共食、認不出是哪隻，並靠體重分辨寵物（帶 `"pet"`）。網頁收到這些旗標後自動列為「待確認」，不進分析。
+
+### 資料格式（每行一筆 JSON，協定 v2）
 ```json
-{"kind":"weight","value":4.21,"quality":"ok","reasons":[]}
-{"kind":"food","value":12}
+{"kind":"weight","value":4.21,"quality":"ok","reasons":[],"flags":[],"pet":"名字"}
+{"kind":"food","value":12,"flags":["spill"]}
 {"kind":"water","value":45}
+{"kind":"hello", ...}  {"kind":"refill", ...}  {"kind":"error", ...}
 {"kind":"zone","zone":"床底","minutes":1}
 {"kind":"activity","minutes":1}
 ```
-- `weight` 的 `quality` 為 `ok` 或 `pending`。待確認的紀錄不進分析。
-- `zone` 的區域名稱必須和「設定」頁的區域一模一樣。
-- 可加上 `"pet":"名字"` 指定是哪一隻。
-- 非 JSON 的行（例如開機訊息）會被略過。
+- `zone` 的區域名稱必須和「設定」頁的區域一模一樣。非 JSON 的行會被略過。
+- 完整協定說明在 `src/serial.ts` 開頭。
 
 ## 行為學知識庫（RAG）
 - 在「知識庫」頁上傳 PDF（需可選取文字）、Word（.docx）或 .txt。系統切段後存在瀏覽器的 IndexedDB。
@@ -160,16 +156,11 @@ GitHub Pages 只能放靜態網頁，金鑰不能放進網頁，所以另外用 
 - 這是檢索，不是訓練模型。刪除文件後就不會再被引用。
 
 ## 已知限制
-- ESP32 USB 功能目前用模擬序列埠測試過，尚未以實體 ESP32 完整實測。攝影機節點的停留時間需 ESP32 自己算好再送。
-- 範例韌體尚未實作飲水秤。
+- USB 連線與韌體 v2 已用模擬序列埠和電腦端模擬測過、可編譯，尚未接真的 ESP32 實測，判斷門檻需實機微調。攝影機節點的停留時間需 ESP32 自己算好再送。
 - 資料存在瀏覽器 localStorage，照片多時可能塞滿儲存空間。
 - 一次性與撤銷靠 Cloudflare KV：KV 在全球節點有約 60 秒的快取，兩個不同地區的人在同一分鐘內打開，理論上兩個都可能讀到；要百分之百保證需改用 Durable Objects。離線限時連結發出後收不回來。本機版（localhost）產生的 QR 是區網網址，手機需和電腦在同一個網路。
 - 骨架點模型 RTMPose 使用的 AP-10K 資料集**限非商業用途**。正式商用前需更換模型或重新訓練。
 - 知識庫中標示「PetLingo 團隊整理」的段落不是單一文獻。正式比賽前建議請老師或獸醫確認內容。
-
-## 進行中的功能（路線圖）
-以下項目目前仍在開發，尚未全部完成：
-- ESP32 飲水秤韌體，與待確認的自動標記
 
 ## 授權與第三方資源
 - YOLOX-nano：Apache-2.0（Megvii）

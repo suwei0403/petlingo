@@ -159,3 +159,18 @@
 .hz-src .tag { margin-left: 6px; }
 .hz-src-empty { margin: var(--s-3) 0 0; }
 .zone-in .zone-cam { margin-left: 6px; font-weight: 500; color: var(--muted); font-size: var(--fs-xs); }
+
+/* ESP32 裝置狀態 */
+.dev-wait { margin-top: var(--s-2); }
+.dev-card { margin-top: var(--s-2); padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); display: grid; gap: 6px; }
+.dev-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.dev-mode { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; }
+.dev-mode.real { background: #e4f3ec; color: var(--ok); }
+.dev-mode.demo { background: #fbf0d9; color: var(--warn); }
+.dev-sn { font-size: 12.5px; padding: 1px 8px; border-radius: 999px; border: 1px solid; }
+.dev-sn.ok { border-color: #9fd1c3; background: #eef8f4; color: var(--ok); }
+.dev-sn.miss { border-color: #efc2bc; background: #fdf1ef; color: var(--bad); }
+.dev-pet { padding: 0 6px; border-radius: 6px; background: #0000000d; }
+.dev-pet.miss { background: #fbf0d9; color: var(--warn); }
+.dev-hint { margin: 0; color: var(--warn); }
+.dev-errs { margin: 0; padding: 0; list-style: none; color: var(--bad); }
