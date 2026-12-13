@@ -7,7 +7,7 @@
 import { useSyncExternalStore } from 'react'
 import { loadPose, runPose, type PoseResult } from './pose'
 import { recordMinute } from './merge'
-import { getState, setState, today, type DayLog } from './store'
+import { dateOf, getState, setState, type DayLog } from './store'
 
 const W = 64, H = 48
 export interface MinuteMark { t: string; moving: boolean; present: boolean; low?: boolean; pacing?: boolean }
@@ -210,11 +210,12 @@ function settleMinute() {
   const added = { ...st.added }
   const poseAdded = { ...st.poseAdded }
   if (st.recording && st.petId && (movingMin || presentMin || poseOn)) {
-    const T = today()
+    const mid = new Date((minuteStart + Date.now()) / 2) // 這一分鐘的中間點：日期與第幾分鐘都用它，跨午夜才不會錯天
+    const T = dateOf(mid)
     setState((x) => {
       const cur: DayLog = x.days.find((y) => y.petId === st.petId && y.date === T) ?? { petId: st.petId, date: T, activity: 0, zones: {} }
       // 記在這台裝置的節點（哪一分鐘、哪一區），之後和其他鏡頭合併時才不會重複計算
-      const next = recordMinute(cur, new Date((minuteStart + Date.now()) / 2), {
+      const next = recordMinute(cur, mid, {
         moving: movingMin, zone: presentMin && st.zone ? st.zone : null,
         pose: poseOn ? { seen: 1, lowHead: lowMin ? 1 : 0, eat: eatMin ? 1 : 0, pacing: pacingMin ? 1 : 0 } : null,
       })

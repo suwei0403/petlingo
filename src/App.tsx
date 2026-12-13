@@ -46,7 +46,11 @@ export default function App() {
       const apply = () => { flushSync(() => setR(next)); window.scrollTo(0, 0) }
       sheet.current?.open && sheet.current.close()
       // View Transitions（Chrome/Edge/Safari 18+）；Firefox 或偏好減少動態時直接換頁，由 CSS 淡入
-      if (canVT && !reduced()) (document as Document & { startViewTransition: (cb: () => void) => unknown }).startViewTransition(apply)
+      if (canVT && !reduced()) {
+        // 連續換頁時前一個動畫會被跳過，它的 promise 會 reject：接住，避免主控台出現未處理的錯誤
+        const t = (document as Document & { startViewTransition: (cb: () => void) => { ready: Promise<void>; finished: Promise<void> } }).startViewTransition(apply)
+        t.ready.catch(() => {}); t.finished.catch(() => {})
+      }
       else apply()
     }
     window.addEventListener('hashchange', f)

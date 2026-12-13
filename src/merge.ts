@@ -39,6 +39,11 @@ export function renameNode(name: string) {
   try { localStorage.setItem(NODE_KEY, JSON.stringify(node)) } catch { /* 忽略 */ }
 }
 
+// ---------- 外來資料要小心：只認自己的欄位，不吃 __proto__／constructor 這類名字 ----------
+const own = <T,>(o: Record<string, T>, k: string): T | undefined => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined)
+const BAD_KEY = /^(__proto__|constructor|prototype)$/
+const safeKey = (k: unknown, max = 40): k is string => typeof k === 'string' && k.length > 0 && k.length <= max && !BAD_KEY.test(k)
+
 // ---------- 位元串 ----------
 const BYTES = 180 // 1440 / 8
 const EMPTY = new Uint8Array(BYTES)
@@ -73,7 +78,7 @@ function union(parts: NodePart[], pick: (p: NodePart) => string | undefined) {
 /** 各節點的位元聯集後有幾分鐘 */
 function nodeMinutes(cam: CamLog, key: string): number {
   const parts = Object.values(cam.nodes)
-  return bmCount(union(parts, (p) => (key === '__activity' ? p.act : p.zones[key])))
+  return bmCount(union(parts, (p) => (key === '__activity' ? p.act : own(p.zones, key))))
 }
 function recompute(log: DayLog): DayLog {
   const cam = log.cam
@@ -81,9 +86,10 @@ function recompute(log: DayLog): DayLog {
   const parts = Object.values(cam.nodes)
   const names = new Set([...Object.keys(cam.extra.zones), ...parts.flatMap((p) => Object.keys(p.zones))])
   const zones: Record<string, number> = {}
-  names.forEach((z) => { zones[z] = (cam.extra.zones[z] ?? 0) + nodeMinutes(cam, z) })
-  const poses = [cam.extra.pose, ...parts.map((p) => p.pose)].filter((p): p is PoseCount => !!p)
-  const pose = poses.length ? poses.reduce((a, p) => ({ seen: a.seen + p.seen, lowHead: a.lowHead + p.lowHead, eat: a.eat + p.eat, pacing: a.pacing + p.pacing }), { seen: 0, lowHead: 0, eat: 0, pacing: 0 }) : undefined
+  names.forEach((z) => { zones[z] = (own(cam.extra.zones, z) ?? 0) + nodeMinutes(cam, z) })
+  // 骨架只有累計數字，沒有逐分鐘：多支鏡頭取最大值（同一段時間被兩支鏡頭看到不會加倍），再加上舊資料
+  const nodePose = parts.reduce<PoseCount | undefined>((a, p) => maxPose(a, p.pose), undefined)
+  const pose = nodePose || cam.extra.pose ? addPose(cam.extra.pose, nodePose ?? { seen: 0, lowHead: 0, eat: 0, pacing: 0 }) : undefined
   return { ...log, activity: cam.extra.activity + nodeMinutes(cam, '__activity'), zones, ...(pose ? { pose } : {}) }
 }
 /** 舊資料（還沒有 cam）：原本的分鐘數全部當成 extra，之後的鏡頭分鐘再疊上去 */
@@ -92,22 +98,27 @@ function withCam(log: DayLog): DayLog & { cam: CamLog } {
   return { ...log, cam: { extra: { activity: log.activity, zones: { ...log.zones }, ...(log.pose ? { pose: { ...log.pose } } : {}) }, nodes: {} } }
 }
 
-/** 手動把今天某一項設成 v 分鐘（看見變化頁的手動輸入）：鏡頭已記錄的部分保留，只調整手動的部分 */
-export function setTotal(log: DayLog, key: string, v: number): DayLog {
+/** 手動輸入（看見變化頁）：只改「手動」那一份，鏡頭記錄的分鐘另外加上去 */
+export function setManual(log: DayLog, key: string, v: number): DayLog {
   const n = Math.max(0, Number.isFinite(v) ? v : 0)
   if (!log.cam) return key === '__activity' ? { ...log, activity: n } : { ...log, zones: { ...log.zones, [key]: n } }
   const extra = { ...log.cam.extra, zones: { ...log.cam.extra.zones } }
-  const rest = Math.max(0, n - nodeMinutes(log.cam, key))
-  if (key === '__activity') extra.activity = rest
-  else extra.zones[key] = rest
+  if (key === '__activity') extra.activity = n
+  else extra.zones[key] = n
   return recompute({ ...log, cam: { ...log.cam, extra } })
+}
+/** 手動那一份與鏡頭那一份各是幾分鐘 */
+export function splitOf(log: DayLog | undefined, key: string): { manual: number | undefined; cam: number } {
+  if (!log) return { manual: undefined, cam: 0 }
+  if (!log.cam) return { manual: key === '__activity' ? log.activity : own(log.zones, key), cam: 0 }
+  return { manual: key === '__activity' ? log.cam.extra.activity : own(log.cam.extra.zones, key), cam: nodeMinutes(log.cam, key) }
 }
 /** 加上幾分鐘（ESP32 USB 送來的 zone／activity） */
 export function addExtra(log: DayLog, key: string, minutes: number): DayLog {
   if (!log.cam) return key === '__activity' ? { ...log, activity: log.activity + minutes } : { ...log, zones: { ...log.zones, [key]: (log.zones[key] ?? 0) + minutes } }
   const extra = { ...log.cam.extra, zones: { ...log.cam.extra.zones } }
   if (key === '__activity') extra.activity += minutes
-  else extra.zones[key] = (extra.zones[key] ?? 0) + minutes
+  else extra.zones[key] = (own(extra.zones, key) ?? 0) + minutes
   return recompute({ ...log, cam: { ...log.cam, extra } })
 }
 
@@ -116,11 +127,11 @@ export function recordMinute(log: DayLog, at: Date, m: { moving: boolean; zone: 
   const me = myNode()
   const l = withCam(log)
   const minute = minuteOfDay(at)
-  const prev: NodePart = l.cam.nodes[me.id] ?? { name: me.name, at: 0, act: '', zones: {} }
+  const prev: NodePart = own(l.cam.nodes, me.id) ?? { name: me.name, at: 0, act: '', zones: {} }
   const part: NodePart = {
     ...prev, name: me.name, at: Date.now(),
     act: m.moving ? bmSet(prev.act, minute) : prev.act,
-    zones: m.zone ? { ...prev.zones, [m.zone]: bmSet(prev.zones[m.zone], minute) } : prev.zones,
+    zones: m.zone ? { ...prev.zones, [m.zone]: bmSet(own(prev.zones, m.zone), minute) } : prev.zones,
     ...(m.pose ? { pose: addPose(prev.pose, m.pose) } : {}),
   }
   return recompute({ ...l, cam: { ...l.cam, nodes: { ...l.cam.nodes, [me.id]: part } } })
@@ -129,14 +140,15 @@ const addPose = (a: PoseCount | undefined, b: PoseCount): PoseCount => ({ seen: 
 const maxPose = (a: PoseCount | undefined, b: PoseCount | undefined): PoseCount | undefined =>
   !a ? b : !b ? a : { seen: Math.max(a.seen, b.seen), lowHead: Math.max(a.lowHead, b.lowHead), eat: Math.max(a.eat, b.eat), pacing: Math.max(a.pacing, b.pacing) }
 
-/** 同一個節點的兩份資料：位元聯集、骨架取大、名字用比較新的 */
+/** 同一個節點的兩份資料：位元聯集、骨架取大、名字用比較新的（同時間就用字串比較，順序不影響結果） */
 function mergePart(a: NodePart | undefined, b: NodePart): NodePart {
   if (!a) return { ...b, zones: { ...b.zones } }
   const zones: Record<string, string> = { ...a.zones }
-  for (const [z, s] of Object.entries(b.zones)) zones[z] = a.zones[z] ? bmEncode(bmOr(bmDecode(a.zones[z]), bmDecode(s))) : s
+  for (const [z, s] of Object.entries(b.zones)) { const x = own(a.zones, z); zones[z] = x ? bmEncode(bmOr(bmDecode(x), bmDecode(s))) : s }
   const pose = maxPose(a.pose, b.pose)
+  const name = b.at !== a.at ? (b.at > a.at ? b.name : a.name) : (a.name < b.name ? a.name : b.name)
   return {
-    name: b.at > a.at ? b.name : a.name, at: Math.max(a.at, b.at),
+    name, at: Math.max(a.at, b.at),
     act: a.act && b.act ? bmEncode(bmOr(bmDecode(a.act), bmDecode(b.act))) : a.act || b.act,
     zones, ...(pose ? { pose } : {}),
   }
@@ -166,18 +178,67 @@ export function buildBundle(s: State, n: number): Bundle {
 
 export const encodeBundle = (b: Bundle) => encodeData(b)
 export async function decodeBundle(code: string): Promise<Bundle> {
-  const b = await decodeData<Bundle>(code)
-  if (!isBundle(b)) throw new Error('not a bundle')
-  return b
+  if (code.length > 400_000) throw new Error('too big')
+  return sanitizeBundle(await decodeData<unknown>(code, 3_000_000))
 }
-export function isBundle(b: unknown): b is Bundle {
-  const x = b as Bundle
-  return !!x && x.t === 'petlingo-merge' && x.v === 1 && Array.isArray(x.days) && Array.isArray(x.pets) && !!x.from?.id
+const MAX_DAYS = 400, MAX_NODES = 30, MAX_ZONES = 30, MAX_PETS = 20
+const str = (v: unknown, max: number, def = '') => (typeof v === 'string' ? v.slice(0, max) : def)
+const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.min(n, 1e13) : 0 }
+const realDate = (d: unknown): d is string => {
+  if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return false
+  const [y, m, dd] = d.split('-').map(Number)
+  return dateOf(new Date(y, m - 1, dd)) === d
+}
+/** 位元串一律重新編碼成固定 240 字，太長、亂碼都會被整理掉 */
+const cleanBm = (v: unknown) => (typeof v === 'string' && v.length <= 400 ? bmEncode(bmDecode(v)) : '')
+function cleanPart(v: unknown): NodePart | null {
+  if (!v || typeof v !== 'object') return null
+  const x = v as Record<string, unknown>
+  const zones: Record<string, string> = {}
+  if (x.zones && typeof x.zones === 'object') {
+    for (const [z, s] of Object.entries(x.zones as Record<string, unknown>).slice(0, MAX_ZONES)) if (safeKey(z)) zones[z] = cleanBm(s)
+  }
+  const p = x.pose as Record<string, unknown> | undefined
+  const pose = p && typeof p === 'object' ? { seen: Math.min(1440, num(p.seen)), lowHead: Math.min(1440, num(p.lowHead)), eat: Math.min(1440, num(p.eat)), pacing: Math.min(1440, num(p.pacing)) } : undefined
+  return { name: str(x.name, 24, '鏡頭') || '鏡頭', at: num(x.at), act: cleanBm(x.act), zones, ...(pose ? { pose } : {}) }
+}
+function cleanPet(v: unknown): Pet | null {
+  if (!v || typeof v !== 'object') return null
+  const x = v as Record<string, unknown>
+  if (!safeKey(x.id, 60) || !str(x.name, 30)) return null
+  const species = x.species === 'dog' ? 'dog' : 'cat'
+  return {
+    id: x.id as string, name: str(x.name, 30), species, breed: str(x.breed, 40), birth: /^\d{4}-\d{2}$/.test(String(x.birth)) ? String(x.birth) : '',
+    sex: x.sex === '母' ? '母' : '公', neutered: x.neutered === true, brachy: x.brachy === true,
+    coat: x.coat === '長毛' || x.coat === '厚毛' ? x.coat : '短毛',
+    conditions: Array.isArray(x.conditions) ? x.conditions.filter((c): c is string => typeof c === 'string').slice(0, 20).map((c) => c.slice(0, 30)) : [],
+    emoji: str(x.emoji, 8) || (species === 'dog' ? '🐶' : '🐱'),
+  }
+}
+/** 收到的資料先整理一遍：欄位型別不對、日期不存在、奇怪的名字一律丟掉，避免弄壞這台的資料 */
+export function sanitizeBundle(v: unknown): Bundle {
+  const x = v as Record<string, unknown>
+  if (!x || typeof x !== 'object' || x.t !== 'petlingo-merge' || x.v !== 1 || !Array.isArray(x.days)) throw new Error('not a bundle')
+  const from = (x.from ?? {}) as Record<string, unknown>
+  if (!safeKey(from.id, 60)) throw new Error('not a bundle')
+  const seen = new Set<string>()
+  const pets = (Array.isArray(x.pets) ? x.pets : []).slice(0, MAX_PETS).map(cleanPet).filter((p): p is Pet => !!p && !seen.has(p.id) && !!seen.add(p.id))
+  const zones = (Array.isArray(x.zones) ? x.zones : []).slice(0, MAX_ZONES)
+    .filter((z): z is Zone => !!z && safeKey((z as Zone).name)).map((z) => ({ name: z.name, hide: z.hide === true }))
+  const days: Bundle['days'] = []
+  for (const d of x.days.slice(0, MAX_DAYS) as Record<string, unknown>[]) {
+    if (!d || typeof d !== 'object' || !seen.has(d.p as string) || !realDate(d.d) || !d.n || typeof d.n !== 'object') continue
+    const n: Record<string, NodePart> = {}
+    for (const [id, part] of Object.entries(d.n as Record<string, unknown>).slice(0, MAX_NODES)) { const c = safeKey(id, 60) ? cleanPart(part) : null; if (c) n[id] = c }
+    if (Object.keys(n).length) days.push({ p: d.p as string, d: d.d, n })
+  }
+  return { t: 'petlingo-merge', v: 1, from: { id: from.id as string, name: str(from.name, 24, '鏡頭') || '鏡頭' }, at: num(x.at), pets, zones, days }
 }
 /** 貼上的文字：可以是整個連結、#merge=… 或匯出的 JSON */
 export async function parseInput(text: string): Promise<Bundle> {
   const t = text.trim()
-  if (t.startsWith('{')) { const b = JSON.parse(t); if (isBundle(b)) return b; throw new Error('not a bundle') }
+  if (t.length > 3_000_000) throw new Error('too big')
+  if (t.startsWith('{')) return sanitizeBundle(JSON.parse(t))
   const m = t.match(/merge=([A-Za-z0-9_-]+)/)
   return decodeBundle(m ? m[1] : t)
 }
@@ -195,7 +256,8 @@ export function planMerge(s: State, b: Bundle): MergePlan {
   const petMap: Record<string, string> = {}
   const newPets: Pet[] = []
   for (const p of b.pets) {
-    const hit = s.pets.find((x) => x.id === p.id) ?? s.pets.find((x) => x.name === p.name && x.species === p.species)
+    const pool = [...s.pets, ...newPets]
+    const hit = pool.find((x) => x.id === p.id) ?? pool.find((x) => x.name === p.name && x.species === p.species)
     if (hit) petMap[p.id] = hit.id
     else { newPets.push(p); petMap[p.id] = p.id }
   }
@@ -225,13 +287,13 @@ export function applyMerge(s: State, b: Bundle): MergeResult {
   let addAct = 0, addZone = 0
   const touched = new Set<string>()
   for (const d of b.days) {
-    const petId = plan.petMap[d.p]
-    if (!petId || !/^\d{4}-\d{2}-\d{2}$/.test(d.d)) continue
+    const petId = own(plan.petMap, d.p)
+    if (!petId) continue
     const i = days.findIndex((x) => x.petId === petId && x.date === d.d)
     const before = i >= 0 ? days[i] : undefined
     const base = withCam(before ?? { petId, date: d.d, activity: 0, zones: {} })
     const nodes = { ...base.cam.nodes }
-    for (const [id, p] of Object.entries(d.n)) if (isPart(p)) nodes[id] = mergePart(nodes[id], p)
+    for (const [id, p] of Object.entries(d.n)) nodes[id] = mergePart(own(nodes, id), p)
     const next = recompute({ ...base, cam: { ...base.cam, nodes } })
     const sumZ = (l?: DayLog) => (l ? Object.values(l.zones).reduce((a, v) => a + v, 0) : 0)
     addAct += next.activity - (before?.activity ?? 0)
@@ -245,7 +307,6 @@ export function applyMerge(s: State, b: Bundle): MergeResult {
     added: { activity: addAct, zone: addZone }, days: touched.size,
   }
 }
-const isPart = (p: unknown): p is NodePart => { const x = p as NodePart; return !!x && typeof x.act === 'string' && typeof x.zones === 'object' && x.zones !== null }
 
 /** 某天的熱區分別來自哪些鏡頭（看見變化頁顯示用） */
 export function sourcesOf(log: DayLog | undefined): { id: string; name: string; zones: { name: string; min: number }[]; act: number; mine: boolean; at: number }[] {
@@ -258,4 +319,4 @@ export function sourcesOf(log: DayLog | undefined): { id: string; name: string; 
 }
 
 /** 下載用的檔名 */
-export const bundleFileName = (b: Bundle) => `petlingo-鏡頭-${b.from.name.replace(/[\\/:*?"<>|・\s]+/g, '-')}-${dateOf(new Date(b.at))}.json`
+export const bundleFileName = (b: Bundle) => `petlingo-camera-${b.from.id.replace(/[^A-Za-z0-9]/g, '').slice(-6)}-${dateOf(new Date(b.at))}.json`

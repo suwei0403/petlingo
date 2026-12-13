@@ -3,7 +3,7 @@ import { go } from '../App'
 import { baseline, checkDay, deviation, fmt, labelOf, LEVELS, logFor, pendingOf, POSE_KEYS, series, unitOf } from '../analysis'
 import { dayOf, hm, md, setState, today, uid, useStore, usePet, type Metric, type Reading } from '../store'
 import { LineChart, Section } from '../ui'
-import { setTotal, sourcesOf } from '../merge'
+import { setManual, sourcesOf, splitOf } from '../merge'
 import { connect, disconnect, serialSupported, useSerial } from '../serial'
 
 const KIND: Record<Metric, { name: string; unit: string; step: number; def: number }> = {
@@ -41,7 +41,7 @@ export default function Sense() {
   const log = logFor(s, pet.id, T)
   const setZone = (name: string, v: number) => setState((x) => {
     const cur = x.days.find((d) => d.petId === pet.id && d.date === T) ?? { petId: pet.id, date: T, activity: 0, zones: {} }
-    const next = setTotal(cur, name, v)
+    const next = setManual(cur, name, v)
     return { ...x, days: [...x.days.filter((d) => !(d.petId === pet.id && d.date === T)), next] }
   })
 
@@ -125,10 +125,15 @@ export default function Sense() {
           <HeatMap />
           <Sources />
           <details className="mt zone-d">
-            <summary>手動輸入今天的停留時間（模擬節點）</summary>
+            <summary>手動輸入今天的停留時間（模擬節點，會加在鏡頭記錄之上）</summary>
             <div className="zone-in">
-              <label><span>活動</span><span className="zf"><input type="number" inputMode="numeric" value={log?.activity ?? ''} onChange={(e) => setZone('__activity', Number(e.target.value))} /><i>分</i></span></label>
-              {s.zones.map((z) => <label key={z.name}><span>{z.name}</span><span className="zf"><input type="number" inputMode="numeric" value={log?.zones[z.name] ?? ''} onChange={(e) => setZone(z.name, Number(e.target.value))} /><i>分</i></span></label>)}
+              {[{ key: '__activity', name: '活動' }, ...s.zones.map((z) => ({ key: z.name, name: z.name }))].map(({ key, name }) => {
+                const sp = splitOf(log, key)
+                return (
+                  <label key={key}><span>{name}{sp.cam > 0 && <small className="zone-cam">鏡頭 {sp.cam} 分＋</small>}</span>
+                    <span className="zf"><input type="number" inputMode="numeric" min={0} value={sp.manual ?? ''} onChange={(e) => setZone(key, Number(e.target.value))} /><i>分</i></span></label>
+                )
+              })}
             </div>
           </details>
         </Section>

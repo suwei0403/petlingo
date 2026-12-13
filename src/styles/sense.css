@@ -158,3 +158,4 @@
 .hz-src-n { font-weight: 650; font-size: var(--fs-sm); }
 .hz-src .tag { margin-left: 6px; }
 .hz-src-empty { margin: var(--s-3) 0 0; }
+.zone-in .zone-cam { margin-left: 6px; font-weight: 500; color: var(--muted); font-size: var(--fs-xs); }

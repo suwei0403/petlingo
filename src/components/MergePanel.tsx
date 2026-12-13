@@ -35,7 +35,7 @@ export default function MergePanel() {
       const code = incomingCode()
       if (!code) return
       parseInput(code)
-        .then((b) => { setPending({ b, via: '連結' }); requestAnimationFrame(() => boxRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })) })
+        .then((b) => { setPending({ b, via: '連結' }); /* 等換頁動畫捲回頂端之後再捲過來 */ setTimeout(() => boxRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 450) })
         .catch(() => setMsg({ ok: false, text: '這個合併連結讀不出來，可能複製不完整。請對方重新產生。' }))
     }
     check()
@@ -73,6 +73,7 @@ export default function MergePanel() {
     setMsg(null)
     const all: Bundle[] = []
     for (const f of Array.from(fs)) {
+      if (f.size > 3_000_000) { setMsg({ ok: false, text: `「${f.name}」太大了，不是毛語蒟蒻的鏡頭資料檔。` }); return }
       try { all.push(await parseInput(await f.text())) } catch { setMsg({ ok: false, text: `「${f.name}」不是毛語蒟蒻的鏡頭資料檔。` }); return }
     }
     // 一次選很多個檔案：逐一合併（順序不影響結果）
@@ -85,12 +86,18 @@ export default function MergePanel() {
   }
   const doMerge = (bs: Bundle[]) => {
     let st = getState(), act = 0, zone = 0, days = 0
-    for (const b of bs) { const r = applyMerge(st, b); st = r.state; act += r.added.activity; zone += r.added.zone; days += r.days }
+    try {
+      for (const b of bs) { const r = applyMerge(st, b); st = r.state; act += r.added.activity; zone += r.added.zone; days += r.days }
+    } catch {
+      setPending(null)
+      setMsg({ ok: false, text: '合併失敗，資料格式不對。這台的資料沒有被改動。' })
+      return
+    }
     replaceState(st)
     setPending(null)
     const from = bs.map((b) => `「${b.from.name}」`).join('、')
     setMsg({ ok: true, text: act || zone ? `已合併${from}：${days} 天的資料，停留 +${zone} 分鐘、活動 +${act} 分鐘。重複的分鐘已自動去掉。` : `${from}的資料這台都已經有了，沒有新增（重複合併不會重複計算）。` })
-    if (incomingCode()) history.replaceState(null, '', `${location.pathname}#/camera`)
+    if (incomingCode()) go('camera')
   }
   const cancel = () => { setPending(null); if (incomingCode()) go('camera') }
 
