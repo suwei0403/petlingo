@@ -17,3 +17,10 @@ namespace_id = "1001"
   [ratelimits.simple]
   limit = 10
   period = 60
+
+# 安全分享（加密 QR／連結）的密文暫存。建立方式：
+#   npx wrangler kv namespace create SHARES
+# 把印出來的 id 填到下面，再 npx wrangler deploy。沒有綁定時分享功能會自動關閉，只剩離線限時連結。
+# [[kv_namespaces]]
+# binding = "SHARES"
+# id = "填入 KV namespace id"

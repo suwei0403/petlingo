@@ -305,6 +305,21 @@
 .rtype { font-size: 12px; padding: 0 7px; border-radius: 999px; background: #0000000d; color: var(--ink-2); }
 .vet .disclaimer { margin: clamp(18px, 2.4vw, 28px) 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
 
+/* 影像（照片牆） */
+.vet .vet-ph-grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: 12px; }
+.vet .vet-ph-grid > li + li { margin-top: 0; }
+.vet-ph-item { min-width: 0; }
+.vet-ph-fig { margin: 0; display: flex; flex-direction: column; gap: 6px; height: 100%; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: #fff; }
+.vet-ph-img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #0000000d; }
+.vet-ph-cap { display: flex; flex-direction: column; gap: 2px; padding: 0 10px 8px; font-size: var(--fs-sm); line-height: 1.4; }
+.vet-ph-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-variant-numeric: tabular-nums; }
+.vet-ph-from { font-size: 12px; padding: 0 7px; border-radius: 999px; background: #0000000d; color: var(--ink-2); }
+.vet-ph-text { color: var(--ink-2); overflow-wrap: anywhere; }
+.vet .vet-ph-list { margin-top: 8px; }
+.vet-ph-note { margin: 8px 0 0; }
+@media screen and (min-width: 900px) { .vet .vet-ph-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media screen and (max-width: 480px) { .vet .vet-ph-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .vet-ph-cap { padding: 0 8px 6px; font-size: 12px; } }
+
 /* 只對螢幕做窄版；列印 A4 內容寬約 690px，不能被這些規則改成單欄 */
 @media screen and (max-width: 899.98px) { .vet-cols { grid-template-columns: minmax(0, 1fr); } }
 @media screen and (max-width: 719.98px) {
@@ -359,5 +374,47 @@
   .vet li { break-inside: avoid; page-break-inside: avoid; }
   .vet-cols .vet-sec { break-inside: avoid-page; }
   .vet .disclaimer { font-size: 8.5pt; color: #444; margin-top: 8pt; padding-top: 5pt; break-inside: avoid; }
+  .vet .vet-ph-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6pt; }
+  .vet-ph-item { break-inside: avoid; page-break-inside: avoid; }
+  .vet-ph-fig { gap: 2pt; border: 0.75pt solid #ccc; border-radius: 3pt; }
+  .vet-ph-img { aspect-ratio: auto; height: 38mm; max-height: 38mm; object-fit: cover; }
+  .vet-ph-cap { padding: 0 4pt 3pt; font-size: 8.5pt; line-height: 1.3; }
+  .vet-ph-from { font-size: 7.5pt; padding: 0 4pt; }
+  .vet-ph-note { font-size: 8.5pt; }
   .app.shared main { padding: 0; }
 }
+
+/* ---------- 分享面板（獸醫摘要＋健康護照共用） ---------- */
+.vet-share-box > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; cursor: pointer; list-style: none; }
+.vet-share-box > summary::-webkit-details-marker { display: none; }
+.vet-share-box > summary::after { content: '＋'; margin-left: auto; color: var(--ink-3); }
+.vet-share-box[open] > summary::after { content: '－'; }
+.vet-share-box[open] > summary { margin-bottom: 12px; }
+.sp { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sp-mode { display: flex; flex-wrap: wrap; gap: 6px; }
+.sp-mode .tool:disabled { opacity: .45; cursor: not-allowed; }
+.sp-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+.sp-o { display: flex; align-items: center; gap: 8px; }
+.sp-o select { width: auto; }
+.sp-c { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
+.sp-c input { inline-size: 18px; block-size: 18px; margin: 0; accent-color: var(--pri); }
+.sp-explain, .sp-why { margin: 0; }
+.sp-go { align-self: flex-start; }
+.sp-err { margin: 0; color: var(--bad); font-size: 14px; }
+.sp-out { margin-top: 4px; padding-top: 14px; border-top: 1px dashed var(--line); }
+.sp-issued > summary { cursor: pointer; font-size: 14px; color: var(--ink-2); }
+.sp-issued ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sp-i { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: 14px; }
+.sp-i-t { overflow-wrap: anywhere; }
+.sp-i-s { font-size: 13px; color: var(--ink-2); }
+.sp-i.alive .sp-i-s { color: var(--ok, var(--pri)); font-weight: 700; }
+.sp-i.opened, .sp-i.revoked, .sp-i.expired { opacity: .7; }
+.sp-i .btn.danger { color: var(--bad); background: transparent; }
+@media screen and (max-width: 719.98px) {
+  .sp-go { align-self: stretch; white-space: normal; }
+  .sp-o { flex: 1 1 100%; justify-content: space-between; }
+  .sp-i { grid-template-columns: minmax(0, 1fr) auto; }
+  .sp-i-s { grid-column: 1; }
+  .sp-i > :last-child { grid-column: 2; grid-row: 1 / span 2; }
+}
+@media print { .vet-share-box, .sp { display: none !important; } }

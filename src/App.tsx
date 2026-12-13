@@ -57,6 +57,7 @@ export default function App() {
   const cam = useCam()
 
   if (r.startsWith('share=')) return <SharedView code={r.slice(6)} />
+  if (r.startsWith('s=')) return <SharedView code={r.slice(2)} secure />
 
   const id = r.split('?')[0] || 'home'
   const page = PAGES.find((p) => p.id === id) ?? PAGES[0]

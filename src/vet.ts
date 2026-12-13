@@ -1,5 +1,5 @@
 // 獸醫端一分鐘摘要＋限時分享連結。
-// 分享內容整包壓縮後放在網址 # 後面（不經過任何伺服器、不含照片），並帶到期時間。
+// 分享方式見 share.ts：離線限時連結不含照片；安全分享（加密暫存）可附照片。
 import { checkDay, describe, fmt, labelOf, LEVELS, series, unitOf, windowStats } from './analysis'
 import { addDays, ageText, dayOf, hm, today, type Pet, type State } from './store'
 
@@ -18,7 +18,15 @@ export interface VetSummary {
   pending: number
   made: number
   exp?: number
+  /** 期間內的照片（新到舊，最多 8 張）；舊版分享連結沒有這欄，請當成 [] */
+  photos?: VetPhoto[]
+  /** QR／網址模式放不下照片時，被拿掉的張數 */
+  photosOmitted?: number
 }
+
+export interface VetPhoto { d: string; src?: string; caption: string; from: string }
+
+const MAX_PHOTOS = 8
 
 export function buildSummary(s: State, pet: Pet, n: 7 | 14): VetSummary {
   const end = today()
@@ -54,32 +62,58 @@ export function buildSummary(s: State, pet: Pet, n: 7 | 14): VetSummary {
   const records = mine.filter((r) => r.type !== '用藥' && (inWin(r.date) || r.type === '疫苗' || r.type === '檢查')).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8)
     .map((r) => ({ d: r.date, type: r.type, title: r.title, detail: r.detail }))
   const outings = s.outings.filter((o) => o.petId === pet.id && inWin(dayOf(o.ts))).map((o) => ({ d: `${dayOf(o.ts)} ${hm(o.ts)}`, level: ['適合', '注意', '不建議'][o.level], summary: o.summary }))
+  const photos = [
+    ...mine.filter((r) => r.photo && inWin(r.date)).map((r) => ({
+      d: r.date, src: r.photo, caption: [r.title, r.detail].filter(Boolean).join('：'), from: `健康護照・${r.type}`,
+    })),
+    ...s.observations.filter((o) => o.petId === pet.id && o.photo && inWin(dayOf(o.ts))).map((o) => ({
+      d: `${dayOf(o.ts)} ${hm(o.ts)}`, src: o.photo, caption: o.signals.length ? o.signals.join('、') : o.result?.summary || o.note || '行為觀察', from: '毛語解碼',
+    })),
+  ].sort((a, b) => b.d.localeCompare(a.d)).slice(0, MAX_PHOTOS)
   const pending = s.readings.filter((r) => r.petId === pet.id && r.quality === 'pending' && inWin(dayOf(r.ts))).length
   return {
     v: 1,
     pet: { name: pet.name, species: pet.species === 'cat' ? '貓' : '狗', breed: pet.breed, age: ageText(pet.birth), sex: pet.sex, neutered: pet.neutered, brachy: pet.brachy, conditions: pet.conditions },
-    end, days: n, top, daily, alerts, obs, meds, records, outings, pending, made: Date.now(),
+    end, days: n, top, daily, alerts, obs, meds, records, outings, pending, photos, made: Date.now(),
   }
 }
 
+/** 網址／QR 模式：照片放不下，只留日期與說明，並記下拿掉幾張 */
+export function stripPhotos(sum: VetSummary): VetSummary {
+  const list = sum.photos ?? []
+  const omitted = list.filter((p) => p.src).length + (sum.photosOmitted ?? 0)
+  return { ...sum, photos: list.map(({ src: _src, ...rest }) => rest), photosOmitted: omitted || undefined }
+}
+
+function shrinkImage(src: string, max: number, q: number): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.naturalWidth || 1, img.naturalHeight || 1))
+      const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k))
+      const c = document.createElement('canvas')
+      c.width = w
+      c.height = h
+      const ctx = c.getContext('2d')
+      if (!ctx) return resolve(src)
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(0, 0, w, h)
+      ctx.drawImage(img, 0, 0, w, h)
+      try {
+        const out = c.toDataURL('image/jpeg', q)
+        resolve(out.length < src.length ? out : src)
+      } catch { resolve(src) }
+    }
+    img.onerror = () => resolve(src)
+    img.src = src
+  })
+}
+
+/** 把每張照片重新壓小（長邊 max px、JPEG 品質 q），給安全分享等需要控制大小的地方用 */
+export async function withSmallPhotos(sum: VetSummary, max = 480, q = 0.6): Promise<VetSummary> {
+  const list = sum.photos ?? []
+  const photos = await Promise.all(list.map(async (p) => (p.src ? { ...p, src: await shrinkImage(p.src, max, q) } : p)))
+  return { ...sum, photos }
+}
+
 export const levelName = (lv: number) => LEVELS[lv]?.name ?? ''
-
-// ---- 壓縮成網址 ----
-const b64url = (u: Uint8Array) => { let s = ''; u.forEach((c) => (s += String.fromCharCode(c))); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') }
-const unb64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
-
-async function pipe(data: Uint8Array, t: CompressionStream | DecompressionStream) {
-  const stream = new Blob([data as BlobPart]).stream().pipeThrough(t)
-  return new Uint8Array(await new Response(stream).arrayBuffer())
-}
-
-export async function encodeShare(sum: VetSummary, hours: number) {
-  const payload = { ...sum, exp: Date.now() + hours * 3600_000 }
-  // 小數點縮短，網址才不會太長
-  const json = JSON.stringify(payload, (_k, v) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v))
-  return b64url(await pipe(new TextEncoder().encode(json), new CompressionStream('deflate-raw')))
-}
-export async function decodeShare(code: string): Promise<VetSummary> {
-  const raw = await pipe(unb64url(code), new DecompressionStream('deflate-raw'))
-  return JSON.parse(new TextDecoder().decode(raw))
-}
