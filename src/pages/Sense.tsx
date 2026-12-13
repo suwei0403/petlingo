@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { go } from '../App'
 import { baseline, checkDay, deviation, fmt, labelOf, LEVELS, logFor, pendingOf, POSE_KEYS, series, unitOf } from '../analysis'
 import { dayOf, hm, md, setState, today, uid, useStore, usePet, type Metric, type Reading } from '../store'
 import { LineChart, Section } from '../ui'
-import { connect, disconnect, serialSupported, useSerial } from '../serial'
+import { setManual, sourcesOf, splitOf } from '../merge'
+import { connect, disconnect, modeName, SENSORS, sensorName, serialSupported, useSerial } from '../serial'
 
 const KIND: Record<Metric, { name: string; unit: string; step: number; def: number }> = {
   weight: { name: '體重', unit: 'kg', step: 0.01, def: 4.2 },
@@ -39,7 +41,7 @@ export default function Sense() {
   const log = logFor(s, pet.id, T)
   const setZone = (name: string, v: number) => setState((x) => {
     const cur = x.days.find((d) => d.petId === pet.id && d.date === T) ?? { petId: pet.id, date: T, activity: 0, zones: {} }
-    const next = name === '__activity' ? { ...cur, activity: v } : { ...cur, zones: { ...cur.zones, [name]: v } }
+    const next = setManual(cur, name, v)
     return { ...x, days: [...x.days.filter((d) => !(d.petId === pet.id && d.date === T)), next] }
   })
 
@@ -121,11 +123,17 @@ export default function Sense() {
       <div>
         <Section title="🗺️ 毛孩生活熱區圖（今天 vs 平常）" right={<span className="muted small">攝影機環境觀察節點</span>}>
           <HeatMap />
+          <Sources />
           <details className="mt zone-d">
-            <summary>手動輸入今天的停留時間（模擬節點）</summary>
+            <summary>手動輸入今天的停留時間（模擬節點，會加在鏡頭記錄之上）</summary>
             <div className="zone-in">
-              <label><span>活動</span><span className="zf"><input type="number" inputMode="numeric" value={log?.activity ?? ''} onChange={(e) => setZone('__activity', Number(e.target.value))} /><i>分</i></span></label>
-              {s.zones.map((z) => <label key={z.name}><span>{z.name}</span><span className="zf"><input type="number" inputMode="numeric" value={log?.zones[z.name] ?? ''} onChange={(e) => setZone(z.name, Number(e.target.value))} /><i>分</i></span></label>)}
+              {[{ key: '__activity', name: '活動' }, ...s.zones.map((z) => ({ key: z.name, name: z.name }))].map(({ key, name }) => {
+                const sp = splitOf(log, key)
+                return (
+                  <label key={key}><span>{name}{sp.cam > 0 && <small className="zone-cam">鏡頭 {sp.cam} 分＋</small>}</span>
+                    <span className="zf"><input type="number" inputMode="numeric" min={0} value={sp.manual ?? ''} onChange={(e) => setZone(key, Number(e.target.value))} /><i>分</i></span></label>
+                )
+              })}
             </div>
           </details>
         </Section>
@@ -171,8 +179,31 @@ function HeatMap() {
   )
 }
 
+/** 今天的熱區資料來自哪幾支鏡頭（多鏡頭合併後） */
+function Sources() {
+  const s = useStore()
+  const pet = usePet()!
+  const src = sourcesOf(logFor(s, pet.id, today()))
+  if (!src.length) return <p className="muted small hz-src-empty">還沒有鏡頭資料。到<button className="link" onClick={() => go('camera')}>鏡頭觀察</button>開始記錄；有好幾支鏡頭時，可以在那裡把它們合併成同一張熱區圖。</p>
+  return (
+    <div className="hz-src">
+      <p className="small"><b>今天的資料來自 {src.length} 支鏡頭</b>{src.length > 1 && <span className="muted">（同一分鐘只算一次）</span>}</p>
+      <ul>
+        {src.map((n) => (
+          <li key={n.id}>
+            <span className="hz-src-n">📷 {n.name}{n.mine && <span className="tag">這台</span>}</span>
+            <span className="muted small">{n.zones.length ? n.zones.map((z) => `${z.name} ${z.min} 分`).join('、') : '沒有停留'}・活動 {n.act} 分{!n.mine && n.at ? `・${hm(new Date(n.at).toISOString())} 更新` : ''}</span>
+          </li>
+        ))}
+      </ul>
+      <button className="link" onClick={() => go('camera')}>合併其他鏡頭的資料 →</button>
+    </div>
+  )
+}
+
 function UsbPanel() {
   const u = useSerial()
+  const s = useStore()
   const pet = usePet()!
   const ok = serialSupported()
   const on = u.state === 'connected'
@@ -187,6 +218,7 @@ function UsbPanel() {
             {!on ? <button className="btn" disabled={u.state === 'connecting'} onClick={() => connect()}>連接 ESP32</button> : <button className="btn ghost" onClick={() => disconnect()}>中斷連線</button>}
             <span className={'small ' + (u.state === 'error' ? 'flag' : 'muted')}>{u.message}</span>
           </div>
+          {on && <DeviceCard device={u.device} errors={u.errors} appPets={s.pets.map((p) => p.name)} />}
         </>
       )}
       {u.log.length > 0 && (
@@ -203,9 +235,46 @@ function UsbPanel() {
 {"kind":"water","value":45}       飲水 ml
 {"kind":"zone","zone":"床底","minutes":1}
 {"kind":"activity","minutes":1}
-可加 "pet":"蒟蒻" 指定寵物`}</pre>
+可加 "pet":"蒟蒻" 指定寵物；"flags":["bowl_moved"] 會變成「待確認」
+{"kind":"hello","fw":"2.0","mode":"real","sensors":{...},"pets":[...]}
+{"kind":"refill","bowl":"food","value":120}   加飼料（不算吃）
+{"kind":"error","sensor":"tof","message":"沒偵測到"}`}</pre>
         <p className="muted small">範例程式在專案資料夾 esp32/PetLingo_Scale/PetLingo_Scale.ino。不是 JSON 的行（除錯訊息）會自動略過。</p>
       </details>
     </Section>
+  )
+}
+
+function DeviceCard({ device, errors, appPets }: { device: ReturnType<typeof useSerial>['device']; errors: ReturnType<typeof useSerial>['errors']; appPets: string[] }) {
+  if (!device && !errors.length) return <p className="muted small dev-wait">還沒收到裝置資訊（韌體 v2 開機時會送；舊版韌體不影響量測）。</p>
+  const unknown = device ? device.pets.filter((n) => !appPets.includes(n)) : []
+  return (
+    <div className="dev-card" role="status" aria-label="ESP32 裝置狀態">
+      {device && (
+        <>
+          <div className="dev-row">
+            <b>韌體 {device.fw}</b>
+            <span className={'dev-mode ' + (device.mode === 'real' ? 'real' : 'demo')}>{modeName(device.mode)}</span>
+            <span className="muted small">{hm(device.at)} 更新</span>
+          </div>
+          <div className="dev-row dev-sensors" aria-label="感測器">
+            {SENSORS.map((k) => {
+              const have = device.sensors[k]
+              return <span key={k} className={'dev-sn ' + (have ? 'ok' : 'miss')}>{have ? '✓' : '✗'} {sensorName(k)}</span>
+            })}
+          </div>
+          <div className="dev-row small">
+            <span className="muted">韌體登記的寵物：</span>
+            {device.pets.length ? device.pets.map((n) => <span key={n} className={'dev-pet' + (unknown.includes(n) ? ' miss' : '')}>{n}</span>) : <span className="muted">（沒有）</span>}
+          </div>
+          {unknown.length > 0 && <p className="dev-hint small">App 裡沒有叫「{unknown.join('」「')}」的寵物，這些資料會被略過。名字要一模一樣，可到「設定」修改寵物名字或韌體的名字。</p>}
+        </>
+      )}
+      {errors.length > 0 && (
+        <ul className="dev-errs small">
+          {errors.map((e, i) => <li key={i}><span className="muted">{e.t}</span> ⚠️ {sensorName(e.sensor) || '裝置'}：{e.message}</li>)}
+        </ul>
+      )}
+    </div>
   )
 }

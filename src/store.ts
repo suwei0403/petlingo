@@ -1,5 +1,6 @@
 // 資料層：全部存在這台電腦的瀏覽器（localStorage），不上傳。
 import { useSyncExternalStore } from 'react'
+import type { CamLog } from './merge'
 
 export type Species = 'cat' | 'dog'
 export type Metric = 'weight' | 'food' | 'water'
@@ -37,6 +38,8 @@ export interface DayLog {
   zones: Record<string, number> // 區域 → 停留分鐘
   /** 骨架點（鏡頭觀察開啟骨架時才有）：看得到的分鐘、低頭分鐘、進食姿勢分鐘、徘徊分鐘 */
   pose?: { seen: number; lowHead: number; eat: number; pacing: number }
+  /** 多鏡頭合併用：各節點每分鐘的觀察（src/merge.ts）。有它時上面的數字＝手動＋各鏡頭聯集 */
+  cam?: CamLog
 }
 
 export interface Observation {

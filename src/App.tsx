@@ -46,7 +46,11 @@ export default function App() {
       const apply = () => { flushSync(() => setR(next)); window.scrollTo(0, 0) }
       sheet.current?.open && sheet.current.close()
       // View Transitions（Chrome/Edge/Safari 18+）；Firefox 或偏好減少動態時直接換頁，由 CSS 淡入
-      if (canVT && !reduced()) (document as Document & { startViewTransition: (cb: () => void) => unknown }).startViewTransition(apply)
+      if (canVT && !reduced()) {
+        // 連續換頁時前一個動畫會被跳過，它的 promise 會 reject：接住，避免主控台出現未處理的錯誤
+        const t = (document as Document & { startViewTransition: (cb: () => void) => { ready: Promise<void>; finished: Promise<void> } }).startViewTransition(apply)
+        t.ready.catch(() => {}); t.finished.catch(() => {})
+      }
       else apply()
     }
     window.addEventListener('hashchange', f)
@@ -57,11 +61,14 @@ export default function App() {
   const cam = useCam()
 
   if (r.startsWith('share=')) return <SharedView code={r.slice(6)} />
+  if (r.startsWith('s=')) return <SharedView code={r.slice(2)} secure />
 
-  const id = r.split('?')[0] || 'home'
+  // #merge=…：別台鏡頭的 QR Code／連結 → 到鏡頭觀察頁確認合併
+  const merging = r.startsWith('merge=')
+  const id = merging ? 'camera' : r.split('?')[0] || 'home'
   const page = PAGES.find((p) => p.id === id) ?? PAGES[0]
   const noPets = !s.pets.length
-  const Page = noPets && page.id !== 'settings' && page.id !== 'library' ? Home : page.C
+  const Page = noPets && !merging && page.id !== 'settings' && page.id !== 'library' ? Home : page.C
   const moreOn = !(TABS as readonly string[]).includes(page.id)
   const item = (p: (typeof PAGES)[number], label: string = p.name) => (
     <button key={p.id} className={'nav-item' + (p.id === page.id ? ' on' : '')} aria-current={p.id === page.id ? 'page' : undefined} onClick={() => go(p.id)}>
