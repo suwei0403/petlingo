@@ -55,6 +55,10 @@ GitHub Pages 只能放網頁檔，金鑰不能寫進網頁，所以另外用 Clo
 - 範例程式：`esp32/PetLingo_Scale/PetLingo_Scale.ino`（HX711＋VL53L0X）。`#define DEMO 1` 時不接感測器也會送模擬資料，可先測連線。
 - 格式：`{"kind":"weight|food|water","value":數字,"quality":"ok|pending","reasons":[]}`、`{"kind":"zone","zone":"床底","minutes":1}`、`{"kind":"activity","minutes":1}`，可加 `"pet":"名字"`。
 
+## Arduino＋Raspberry Pi 硬體原型
+- `arduino/PetLingo_Uno/`：Arduino Uno／Nano 程式（碗下荷重元＋HX711、超音波、伺服馬達逗貓棒、水位感測器、OLED、LED）。接線表、函式庫、校正步驟見 `arduino/README.md`。輸出格式和 ESP32 相同，也能直接插電腦用網頁讀。
+- `raspberrypi/petlingo_bridge.py`：Pi 只負責收集 Arduino 資料（存成每日 JSONL）並轉發（區域網路 HTTP API、可選 POST 到伺服器），不跑模型。說明見 `raspberrypi/README.md`。
+
 ## 已知限制（原型）
 - USB 連線已用模擬序列埠測過，尚未接真的 ESP32 實測；攝影機節點的停留時間需 ESP32 自己算好再送。
 - 資料只存在瀏覽器 localStorage；照片多了可能塞滿。

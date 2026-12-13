@@ -1,0 +1,13 @@
+[Unit]
+Description=PetLingo Arduino bridge (collect + forward)
+After=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/petlingo/raspberrypi
+ExecStart=/usr/bin/python3 /home/pi/petlingo/raspberrypi/petlingo_bridge.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
