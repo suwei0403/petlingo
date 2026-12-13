@@ -1,30 +1,18 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
-import QRCode from 'qrcode'
-import { lanOrigins } from '../ai'
+import { PassportView } from '../components/PassportView'
+import { SharePanel } from '../components/SharePanel'
+import type { PassportShare } from '../passportShare'
+import { decodeLink, openSecure, ShareError, whyText, type Envelope } from '../share'
 import { LEVELS } from '../analysis'
 import { md, useStore, usePet } from '../store'
-import { buildSummary, decodeShare, encodeShare, levelName, type VetSummary } from '../vet'
+import { buildSummary, levelName, stripPhotos, withSmallPhotos, type VetSummary } from '../vet'
 
 export default function Vet() {
   const s = useStore()
   const pet = usePet()!
   const [n, setN] = useState<7 | 14>(14)
   const sum = useMemo(() => buildSummary(s, pet, n), [s, pet, n])
-  const [hours, setHours] = useState(24)
-  const [link, setLink] = useState('')
-  const [qr, setQr] = useState('')
-  const [lan, setLan] = useState<string[]>([])
-  useEffect(() => { lanOrigins().then(setLan) }, [])
-  useEffect(() => { setLink(''); setQr('') }, [sum, hours])
-
-  const share = async () => {
-    const code = await encodeShare(sum, hours)
-    const local = /^(localhost|127\.)/.test(location.hostname)
-    const origin = local && lan[0] ? lan[0] : location.origin
-    const url = `${origin}${location.pathname}#share=${code}`
-    setLink(url)
-    try { setQr(await QRCode.toDataURL(url, { errorCorrectionLevel: 'L', margin: 1, width: 260 })) } catch { setQr('') }
-  }
+  const photoCount = sum.photos?.filter((p) => p.src).length ?? 0
 
   return (
     <div className="vet-page">
@@ -37,43 +25,47 @@ export default function Vet() {
         </div>
         <div className="vet-actions">
           <button className="btn ghost" onClick={() => print()}>🖨️ 列印／存成 PDF</button>
-          <div className="vet-share-ctl">
-            <select aria-label="分享連結有效時間" value={hours} onChange={(e) => setHours(Number(e.target.value))}>
-              <option value={1}>1 小時後失效</option><option value={24}>24 小時後失效</option><option value={72}>3 天後失效</option>
-            </select>
-            <button className="btn accent" onClick={share}>產生限時分享連結＋QR Code</button>
-          </div>
         </div>
       </div>
-      {link && (
-        <div className="card no-print share">
-          <div className="share-qr">
-            {qr ? <img src={qr} alt="分享 QR Code" width={200} height={200} /> : <p className="muted small">內容太多，QR Code 放不下，請改用連結。</p>}
-          </div>
-          <div className="share-body">
-            <p className="share-t"><b>給獸醫掃描或點開</b>（{hours} 小時後失效，內容不含照片）</p>
-            <input readOnly aria-label="分享連結" value={link} onFocus={(e) => e.target.select()} />
-            <div className="row wrap"><button className="btn sm" onClick={() => navigator.clipboard?.writeText(link)}>複製連結</button><a className="btn sm ghost" href={link} target="_blank" rel="noreferrer">預覽獸醫端畫面</a></div>
-            <p className="muted small">資料直接壓縮在連結裡，不經過任何伺服器。手機要掃描時，手機和這台電腦需連在同一個網路{lan[0] ? `（${lan[0]}）` : ''}。</p>
-          </div>
-        </div>
-      )}
+      <details className="card no-print vet-share-box">
+        <summary><b>📤 分享給獸醫</b><span className="muted small">一次性 QR Code・可撤銷・可附照片</span></summary>
+        <SharePanel kind="vet" petName={pet.name} photoCount={photoCount} version={sum}
+          build={(withPhotos) => (withPhotos ? withSmallPhotos(sum) : stripPhotos(sum))} />
+      </details>
       <SummaryView sum={sum} />
     </div>
   )
 }
 
-export function SharedView({ code }: { code: string }) {
-  const [sum, setSum] = useState<VetSummary | null>(null)
-  const [err, setErr] = useState('')
-  useEffect(() => { decodeShare(code).then(setSum).catch(() => setErr('連結內容不完整，無法開啟。')) }, [code])
-  if (err) return <div className="empty share-state"><div className="share-state-i" aria-hidden="true">🔗</div><p>{err}</p></div>
-  if (!sum) return <div className="empty share-state" aria-busy="true"><div className="share-state-i" aria-hidden="true">🩺</div><p>讀取中…</p></div>
-  if (sum.exp && Date.now() > sum.exp) return <div className="empty share-state"><div className="share-state-i" aria-hidden="true">⏰</div><h2>這個分享連結已經失效</h2><p>請飼主重新產生一個連結。</p></div>
+const opened = new Map<string, Promise<Envelope<unknown>>>()
+
+/** 獸醫端：#share=（離線連結）或 #s=<id>.<金鑰>（安全分享） */
+export function SharedView({ code, secure }: { code: string; secure?: boolean }) {
+  const [env, setEnv] = useState<Envelope<unknown> | null>(null)
+  const [err, setErr] = useState<{ i: string; t: string; d: string } | null>(null)
+  useEffect(() => {
+    // 一次性分享在打開的那一刻就被伺服器銷毀，所以不要重複讀取（React 開發模式會呼叫兩次）
+    let alive = true
+    let load = opened.get(code)
+    if (!load) { load = secure ? (() => { const [id, key] = code.split('.'); return openSecure(id, key ?? '') })() : decodeLink(code); opened.set(code, load) }
+    load.then((e) => alive && setEnv(e)).catch((e) => {
+      if (!alive) return
+      const w = e instanceof ShareError ? e.why : 'bad'
+      setErr(w === 'opened' ? { i: '🔒', t: '這個一次性分享已經被開啟過了', d: '為了保護隱私，它在第一次開啟後就銷毀了。請飼主重新產生一個。' }
+        : w === 'gone' ? { i: '⏰', t: '這個分享已經失效', d: '可能已經過期、被飼主撤銷，或已被開啟過。請飼主重新產生一個。' }
+        : { i: '🔗', t: '無法開啟這個分享', d: e instanceof ShareError ? whyText(w) : '連結內容不完整。' })
+    })
+    return () => { alive = false }
+  }, [code, secure])
+  // 開啟後把金鑰從網址列拿掉，避免被截圖或留在瀏覽紀錄
+  useEffect(() => { if (env && secure) history.replaceState(null, '', location.pathname + '#shared') }, [env, secure])
+  if (err) return <div className="empty share-state"><div className="share-state-i" aria-hidden="true">{err.i}</div><h2>{err.t}</h2><p>{err.d}</p></div>
+  if (!env) return <div className="empty share-state" aria-busy="true"><div className="share-state-i" aria-hidden="true">🩺</div><p>讀取中…</p></div>
+  if (env.exp && Date.now() > env.exp) return <div className="empty share-state"><div className="share-state-i" aria-hidden="true">⏰</div><h2>這個分享連結已經失效</h2><p>請飼主重新產生一個連結。</p></div>
   return (
     <div className="app shared"><main className="vet-page">
-      <p className="share-bar no-print"><span className="share-brand" aria-hidden="true">🐾</span><span><b>毛語蒟蒻 PetLingo 分享</b>・唯讀{sum.exp ? `・有效到 ${new Date(sum.exp).toLocaleString('zh-TW')}` : ''}</span></p>
-      <SummaryView sum={sum} />
+      <p className="share-bar no-print"><span className="share-brand" aria-hidden="true">🐾</span><span><b>毛語蒟蒻 PetLingo 分享</b>・唯讀{env.once ? '・一次性（關閉後無法再開，需要可列印或存成 PDF）' : ''}{env.exp ? `・有效到 ${new Date(env.exp).toLocaleString('zh-TW')}` : ''}</span></p>
+      {env.k === 'passport' ? <PassportView data={env.data as PassportShare} /> : <SummaryView sum={env.data as VetSummary} />}
     </main></div>
   )
 }
@@ -155,7 +147,46 @@ function SummaryView({ sum }: { sum: VetSummary }) {
           </section>
         </div>
       </div>
+      <PhotoSection photos={sum.photos ?? []} omitted={sum.photosOmitted ?? 0} />
       <p className="disclaimer">本摘要由飼主居家紀錄整理，目的是讓獸醫快速掌握近期真正改變的地方，不是診斷。基準＝本期之前 21 天的中位數。</p>
     </article>
+  )
+}
+
+type SummaryPhoto = NonNullable<VetSummary['photos']>[number]
+
+function PhotoSection({ photos, omitted }: { photos: SummaryPhoto[]; omitted: number }) {
+  const shown = photos.filter((p) => p.src)
+  const textOnly = photos.filter((p) => !p.src)
+  return (
+    <section className="vet-sec vet-ph">
+      <h3><span className="vn">⑧</span>影像<small>期間內的照片，新到舊</small></h3>
+      {!photos.length && !omitted && <p className="muted small">期間內沒有照片。</p>}
+      {shown.length > 0 && (
+        <ul className="vet-ph-grid">
+          {shown.map((p, i) => <PhotoTile key={p.d + i} p={p} />)}
+        </ul>
+      )}
+      {textOnly.length > 0 && (
+        <ul className="vet-ph-list">
+          {textOnly.map((p, i) => <li key={p.d + i}><b>{p.d.slice(5)}</b> <span className="rtype">{p.from}</span> {p.caption}</li>)}
+        </ul>
+      )}
+      {omitted > 0 && <p className="muted small vet-ph-note">另有 {omitted} 張照片，因 QR 連結容量有限未附上；請改用安全分享或列印版。</p>}
+    </section>
+  )
+}
+
+function PhotoTile({ p }: { p: SummaryPhoto }) {
+  return (
+    <li className="vet-ph-item">
+      <figure className="vet-ph-fig">
+        <img className="vet-ph-img" src={p.src} alt={`${p.d} ${p.caption}`} loading="lazy" decoding="async" />
+        <figcaption className="vet-ph-cap">
+          <span className="vet-ph-meta"><b>{p.d.slice(5)}</b><span className="vet-ph-from">{p.from}</span></span>
+          <span className="vet-ph-text">{p.caption}</span>
+        </figcaption>
+      </figure>
+    </li>
   )
 }

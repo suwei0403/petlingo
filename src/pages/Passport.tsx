@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { addDays, ageText, setState, today, uid, useStore, usePet, type HealthRecord, type RecordType } from '../store'
 import { resizeImage, Section } from '../ui'
+import { SharePanel } from '../components/SharePanel'
+import { buildPassportShare, countPhotos } from '../passportShare'
+import '../styles/passport-share.css'
 
 const TYPES: RecordType[] = ['疫苗', '用藥', '檢查', '回診', '排便', '照片', '生活紀錄']
 const ICON: Record<RecordType, string> = { 疫苗: '💉', 用藥: '💊', 檢查: '🔬', 回診: '🏥', 排便: '💩', 照片: '📷', 生活紀錄: '📝' }
@@ -18,6 +21,8 @@ export default function Passport() {
   const blank = { type: '疫苗' as RecordType, date: T, title: '', detail: '', next: '', photo: '' }
   const [f, setF] = useState(blank)
   const [filter, setFilter] = useState<RecordType | '全部'>('全部')
+  const [shareTypes, setShareTypes] = useState<RecordType[]>(TYPES)
+  const toggleShare = (t: RecordType) => setShareTypes((x) => (x.includes(t) ? x.filter((y) => y !== t) : TYPES.filter((y) => y === t || x.includes(y))))
   const mine = s.records.filter((r) => r.petId === pet.id).sort((a, b) => b.date.localeCompare(a.date))
   const list = filter === '全部' ? mine : mine.filter((r) => r.type === filter)
   const upcoming = mine.filter((r) => r.next && r.next >= addDays(T, -30) && r.next <= addDays(T, 45)).sort((a, b) => a.next!.localeCompare(b.next!))
@@ -80,6 +85,26 @@ export default function Passport() {
               })}
             </ul>
           )}
+        </Section>
+
+        <Section title="🩺 分享護照給獸醫" className="pp-share">
+          <p className="muted small pp-share-hint">產生一個唯讀連結或 QR code，獸醫打開就能看紀錄，不能修改。先選要附上的紀錄類型：</p>
+          <div className="pp-types pp-share-types" role="group" aria-label="要分享的紀錄類型">
+            {TYPES.map((t) => {
+              const on = shareTypes.includes(t)
+              const n = mine.filter((r) => r.type === t).length
+              return <button key={t} className={on ? 'on' : ''} aria-pressed={on} onClick={() => toggleShare(t)}><span aria-hidden="true">{ICON[t]}</span> {t}{n > 0 && <span className="pp-share-n"> {n}</span>}</button>
+            })}
+          </div>
+          <div className="pp-share-bar small">
+            <span className="muted">已選 {mine.filter((r) => shareTypes.includes(r.type)).length} 筆紀錄</span>
+            {shareTypes.length < TYPES.length
+              ? <button className="link" onClick={() => setShareTypes(TYPES)}>全選</button>
+              : <button className="link" onClick={() => setShareTypes([])}>全部取消</button>}
+          </div>
+          {shareTypes.length === 0
+            ? <p className="muted small">至少選一種紀錄類型。</p>
+            : <SharePanel kind="passport" petName={pet.name} photoCount={countPhotos(s, pet, shareTypes)} version={shareTypes.join() + mine.length + pet.id} build={(withPhotos) => buildPassportShare(s, pet, { types: shareTypes, withPhotos })} />}
         </Section>
 
         <Section title="新增紀錄" className="pp-form">
