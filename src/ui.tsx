@@ -41,36 +41,70 @@ export function Section({ title, right, children, className }: { title: ReactNod
   )
 }
 
-/** 折線圖：灰色帶＝個體基準（中位數 ± 2.5 個離散度），點的顏色＝當天提醒程度 */
+/** 折線圖：灰色帶＝個體基準（中位數 ± 2.5 個離散度），點的顏色＝當天提醒程度
+ *  圖形本體用 viewBox 0–100 + preserveAspectRatio="none" 撐滿寬度（線條用 non-scaling-stroke 保持粗細），
+ *  點與刻度用 HTML 定位成百分比 → 手機上字不會被縮到看不見，點也不會被壓扁。
+ *  第一次出現時線由左往右畫出（CSS clip-path，只在元素掛上時跑一次；切換指標不重播）。 */
 export function LineChart({ points, band, unit, height = 150, levels }: {
   points: { d: string; v?: number }[]; band?: { med: number; spread: number } | null; unit: string; height?: number; levels?: number[]
 }) {
-  const W = 640, H = height, L = 40, R = 10, T = 10, B = 22
   const vals = points.map((p) => p.v).filter((v): v is number => v !== undefined)
-  if (!vals.length) return <div className="muted small">還沒有資料</div>
+  if (!vals.length) return <div className="lc-empty muted small" style={{ height: height + 38 }}>還沒有資料</div>
   let lo = Math.min(...vals), hi = Math.max(...vals)
   if (band) { lo = Math.min(lo, band.med - band.spread * 2.5); hi = Math.max(hi, band.med + band.spread * 2.5) }
   if (hi - lo < 1e-6) { hi += 1; lo -= 1 }
   const pad = (hi - lo) * 0.08; lo -= pad; hi += pad
-  const x = (i: number) => L + (i * (W - L - R)) / Math.max(points.length - 1, 1)
-  const y = (v: number) => T + ((hi - v) * (H - T - B)) / (hi - lo)
+  const n = points.length
+  const x = (i: number) => (i * 100) / Math.max(n - 1, 1)
+  const y = (v: number) => ((hi - v) * 100) / (hi - lo)
   let path = ''
-  points.forEach((p, i) => { if (p.v !== undefined) path += `${path && points[i - 1]?.v !== undefined ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.v).toFixed(1)}` })
+  points.forEach((p, i) => { if (p.v !== undefined) path += `${path && points[i - 1]?.v !== undefined ? 'L' : 'M'}${x(i).toFixed(2)},${y(p.v).toFixed(2)}` })
   const ticks = [lo + pad, (lo + hi) / 2, hi - pad]
   const dec = hi - lo < 3 ? 2 : 0
+  const show = (v: number) => (dec ? v.toFixed(2) : String(Math.round(v)))
+  const step = Math.ceil(n / 8)
+  const last = n - 1
+  let li = last
+  while (li >= 0 && points[li].v === undefined) li--
+  const latest = li >= 0 ? points[li] : null
+  const bTop = band ? y(band.med + band.spread * 2.5) : 0
+  const bBot = band ? y(band.med - band.spread * 2.5) : 0
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img">
-      {band && <rect x={L} y={y(band.med + band.spread * 2.5)} width={W - L - R} height={Math.max(1, y(band.med - band.spread * 2.5) - y(band.med + band.spread * 2.5))} fill="#6c8fb31a" />}
-      {band && <line x1={L} x2={W - R} y1={y(band.med)} y2={y(band.med)} stroke="#6c8fb3" strokeDasharray="4 4" />}
-      {ticks.map((t, i) => <text key={i} x={L - 4} y={y(t) + 4} textAnchor="end" className="tick">{t.toFixed(dec)}</text>)}
-      <path d={path} fill="none" stroke="#5b4a3a" strokeWidth={2} />
-      {points.map((p, i) => p.v === undefined ? null : (
-        <circle key={i} cx={x(i)} cy={y(p.v)} r={3.5} fill={levels ? LEVELS[levels[i] ?? 0].color : '#5b4a3a'}>
-          <title>{md(p.d)}：{dec ? p.v.toFixed(2) : Math.round(p.v)} {unit}</title>
-        </circle>
-      ))}
-      {points.map((p, i) => (i % Math.ceil(points.length / 8) === 0 || i === points.length - 1) && <text key={'d' + i} x={x(i)} y={H - 6} textAnchor="middle" className="tick">{md(p.d)}</text>)}
-    </svg>
+    <figure className="lc" aria-label={`${n} 天趨勢${latest ? `，最新 ${md(latest.d)} ${show(latest.v!)} ${unit}` : ''}`} role="img">
+      {latest && <figcaption className="lc-now"><span className="muted">最新 {md(latest.d)}</span> <b>{show(latest.v!)}</b> <span className="muted">{unit}</span></figcaption>}
+      <div className="lc-plot" style={{ height: height + 20 }}>
+        <div className="lc-area">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="lc-svg" aria-hidden="true">
+            {ticks.map((t, i) => <line key={i} x1={0} x2={100} y1={y(t)} y2={y(t)} className="lc-grid" vectorEffect="non-scaling-stroke" />)}
+            {band && <rect x={0} y={bTop} width={100} height={Math.max(0.5, bBot - bTop)} className="lc-band" />}
+            {band && <line x1={0} x2={100} y1={bTop} y2={bTop} className="lc-band-edge" vectorEffect="non-scaling-stroke" />}
+            {band && <line x1={0} x2={100} y1={bBot} y2={bBot} className="lc-band-edge" vectorEffect="non-scaling-stroke" />}
+            {band && <line x1={0} x2={100} y1={y(band.med)} y2={y(band.med)} className="lc-med" vectorEffect="non-scaling-stroke" />}
+          </svg>
+          {ticks.map((t, i) => <span key={i} className="lc-y" style={{ top: y(t) + '%' }}>{t.toFixed(dec)}</span>)}
+          <div className="lc-draw">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="lc-svg" aria-hidden="true">
+              <path d={path} className="lc-line" vectorEffect="non-scaling-stroke" />
+            </svg>
+            {points.map((p, i) => p.v === undefined ? null : (
+              <span key={i} className={'lc-pt' + (i === li ? ' last' : '')} style={{ left: x(i) + '%', top: y(p.v) + '%' }}>
+                <svg viewBox="0 0 20 20"><circle cx={10} cy={10} r={10} fill="transparent" /><circle cx={10} cy={10} r={3.6} className="dot" style={{ fill: levels ? LEVELS[levels[i] ?? 0].color : 'var(--ink-2)' }} />
+                  <title>{md(p.d)}：{dec ? p.v.toFixed(2) : Math.round(p.v)} {unit}</title>
+                </svg>
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="lc-x" aria-hidden="true">
+        {points.map((p, i) => {
+          const reg = i % step === 0 && last - i >= step * 0.6
+          if (!reg && i !== last) return null
+          const k = Math.round(i / step)
+          return <span key={'d' + i} className={'lc-xl' + (i === 0 ? ' first' : i === last ? ' end' : k % 2 || last - i < step * 1.5 ? ' alt' : '')} style={{ left: x(i) + '%' }}>{md(p.d)}</span>
+        })}
+      </div>
+    </figure>
   )
 }
 
