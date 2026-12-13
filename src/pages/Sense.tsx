@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { baseline, checkDay, deviation, fmt, labelOf, logFor, pendingOf, POSE_KEYS, series, unitOf } from '../analysis'
+import { baseline, checkDay, deviation, fmt, labelOf, LEVELS, logFor, pendingOf, POSE_KEYS, series, unitOf } from '../analysis'
 import { dayOf, hm, md, setState, today, uid, useStore, usePet, type Metric, type Reading } from '../store'
 import { LineChart, Section } from '../ui'
 import { connect, disconnect, serialSupported, useSerial } from '../serial'
@@ -49,73 +49,93 @@ export default function Sense() {
   const tkeys = ['weight', 'food', 'water', 'activity', ...s.zones.map((z) => 'zone:' + z.name), ...(hasPose ? POSE_KEYS : [])]
   const todayRs = s.readings.filter((r) => r.petId === pet.id && dayOf(r.ts) === T).sort((a, b) => b.ts.localeCompare(a.ts))
 
+  const willPend = (kind === 'weight' && !stable) || issues.length > 0
+  const msgPend = msg.startsWith('已標示')
+
   return (
-    <div className="grid2">
+    <div className="grid2 sense">
       <div>
         <UsbPanel />
         <Section title="✍️ 手動輸入量測（沒有接硬體時）">
           <p className="muted small">接上 ESP32 後資料會自動進來；沒有硬體時可以在這裡手動模擬。四腳站穩才正式紀錄；未站穩、移碗、灑出、多寵共食都會標示「待確認」，避免錯誤資料進入分析。</p>
-          <div className="row wrap">
-            {(Object.keys(KIND) as Metric[]).map((k) => <button key={k} className={'tool' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}>{KIND[k].name}</button>)}
+          <div className="meas">
+            <div className="sn-kind" role="group" aria-label="量測種類">
+              {(Object.keys(KIND) as Metric[]).map((k) => <button key={k} className={'tool' + (kind === k ? ' on' : '')} aria-pressed={kind === k} onClick={() => setKind(k)}>{KIND[k].name}</button>)}
+            </div>
+            <label className="meas-field">
+              <span className="sr-only">{KIND[kind].name}數值</span>
+              <input type="number" inputMode="decimal" step={KIND[kind].step} placeholder={String(KIND[kind].def)} value={val} onChange={(e) => setVal(e.target.value)} />
+              <span className="unit" aria-hidden="true">{KIND[kind].unit}</span>
+            </label>
+            <div className="sn-chips" role="group" aria-label="量測狀況">
+              {kind === 'weight' && <label className={'sn-chip' + (stable ? ' good' : ' bad')}><input type="checkbox" checked={stable} onChange={(e) => setStable(e.target.checked)} /> ToF 偵測四腳站穩</label>}
+              {ISSUES.map((i) => <label key={i} className={'sn-chip' + (issues.includes(i) ? ' bad' : '')}><input type="checkbox" checked={issues.includes(i)} onChange={(e) => setIssues(e.target.checked ? [...issues, i] : issues.filter((x) => x !== i))} /> {i}</label>)}
+            </div>
+            <div className="meas-go">
+              <span className={'meas-hint ' + (willPend ? 'warn' : 'ok')}>{willPend ? '這筆會標示「待確認」' : '這筆會正式記錄'}</span>
+              <button className="btn" onClick={send}>送出一筆量測（{pet.name}）</button>
+            </div>
           </div>
-          <div className="row">
-            <input type="number" step={KIND[kind].step} placeholder={String(KIND[kind].def)} value={val} onChange={(e) => setVal(e.target.value)} />
-            <span>{KIND[kind].unit}</span>
-          </div>
-          <div className="row wrap checks">
-            {kind === 'weight' && <label><input type="checkbox" checked={stable} onChange={(e) => setStable(e.target.checked)} /> ToF 偵測四腳站穩</label>}
-            {ISSUES.map((i) => <label key={i}><input type="checkbox" checked={issues.includes(i)} onChange={(e) => setIssues(e.target.checked ? [...issues, i] : issues.filter((x) => x !== i))} /> {i}</label>)}
-          </div>
-          <div className="row"><button className="btn" onClick={send}>送出一筆量測（{pet.name}）</button></div>
-          {msg && <p className="ok-msg">{msg}</p>}
+          <p className={'meas-msg ' + (msgPend ? 'warn' : 'ok')} role="status">{msg}</p>
         </Section>
 
-        <Section title={`⏳ 待確認資料（${pend.length}）`}>
+        <Section title={<>⏳ 待確認資料<span className={'sn-count' + (pend.length ? ' has' : '')}>{pend.length}</span></>}>
           {!pend.length && <p className="muted">目前沒有待確認的資料。</p>}
-          {pend.map((r) => {
-            const p = s.pets.find((x) => x.id === r.petId)
-            return (
-              <div key={r.id} className="pend">
-                <span>{p?.emoji} {md(dayOf(r.ts))} {hm(r.ts)}</span>
-                <b>{KIND[r.kind].name.replace(/（.*/, '')} {r.value} {KIND[r.kind].unit}</b>
-                {r.reasons.map((x) => <span key={x} className="tag warn">{x}</span>)}
-                <span className="grow" />
-                <button className="btn sm" onClick={() => setQ(r.id, 'ok')}>採用</button>
-                <button className="btn sm ghost" onClick={() => setQ(r.id, 'discarded')}>捨棄</button>
-              </div>
-            )
-          })}
-          <p className="muted small">錯誤的數據，不應該因為加入 AI 就變成答案。</p>
+          {pend.length > 0 && (
+            <ul className="pend-list">
+              {pend.map((r) => {
+                const p = s.pets.find((x) => x.id === r.petId)
+                return (
+                  <li key={r.id} className="pend">
+                    <div className="pend-info">
+                      <span className="pend-when"><span aria-hidden="true">{p?.emoji}</span> {md(dayOf(r.ts))} {hm(r.ts)}</span>
+                      <b className="pend-val">{KIND[r.kind].name.replace(/（.*/, '')} {r.value} {KIND[r.kind].unit}</b>
+                      <span className="pend-tags">{r.reasons.map((x) => <span key={x} className="tag warn">{x}</span>)}</span>
+                    </div>
+                    <div className="pend-act">
+                      <button className="btn sm" onClick={() => setQ(r.id, 'ok')}>採用</button>
+                      <button className="btn sm ghost" onClick={() => setQ(r.id, 'discarded')}>捨棄</button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          <p className="muted small sn-quote">錯誤的數據，不應該因為加入 AI 就變成答案。</p>
         </Section>
 
         <Section title="今天收到的量測">
           {!todayRs.length && <p className="muted small">今天還沒有量測。</p>}
-          <table className="tbl"><tbody>
-            {todayRs.slice(0, 12).map((r) => (
-              <tr key={r.id} className={r.quality}><td>{hm(r.ts)}</td><td>{KIND[r.kind].name.replace(/（.*/, '')}</td><td>{r.value} {KIND[r.kind].unit}</td><td>{r.quality === 'ok' ? '✓ 已納入' : r.quality === 'pending' ? '待確認' : '已捨棄'}</td></tr>
-            ))}
-          </tbody></table>
+          {todayRs.length > 0 && (
+            <div className="tbl-wrap">
+              <table className="tbl today-tbl"><tbody>
+                {todayRs.slice(0, 12).map((r) => (
+                  <tr key={r.id} className={r.quality}><td className="num">{hm(r.ts)}</td><td>{KIND[r.kind].name.replace(/（.*/, '')}</td><td className="num val">{r.value} {KIND[r.kind].unit}</td><td><span className={'sn-q ' + r.quality}>{r.quality === 'ok' ? '✓ 已納入' : r.quality === 'pending' ? '待確認' : '已捨棄'}</span></td></tr>
+                ))}
+              </tbody></table>
+            </div>
+          )}
         </Section>
       </div>
 
       <div>
         <Section title="🗺️ 毛孩生活熱區圖（今天 vs 平常）" right={<span className="muted small">攝影機環境觀察節點</span>}>
           <HeatMap />
-          <details className="mt">
+          <details className="mt zone-d">
             <summary>手動輸入今天的停留時間（模擬節點）</summary>
             <div className="zone-in">
-              <label>活動<input type="number" value={log?.activity ?? ''} onChange={(e) => setZone('__activity', Number(e.target.value))} />分</label>
-              {s.zones.map((z) => <label key={z.name}>{z.name}<input type="number" value={log?.zones[z.name] ?? ''} onChange={(e) => setZone(z.name, Number(e.target.value))} />分</label>)}
+              <label><span>活動</span><span className="zf"><input type="number" inputMode="numeric" value={log?.activity ?? ''} onChange={(e) => setZone('__activity', Number(e.target.value))} /><i>分</i></span></label>
+              {s.zones.map((z) => <label key={z.name}><span>{z.name}</span><span className="zf"><input type="number" inputMode="numeric" value={log?.zones[z.name] ?? ''} onChange={(e) => setZone(z.name, Number(e.target.value))} /><i>分</i></span></label>)}
             </div>
           </details>
         </Section>
 
-        <Section title="📈 30 天趨勢" right={<span className="muted small">藍色帶＝{pet.name}自己的平常範圍</span>}>
-          <div className="row wrap tight">
-            {tkeys.map((k) => <button key={k} className={'tool' + (trend === k ? ' on' : '')} onClick={() => setTrend(k)}>{labelOf(k)}</button>)}
+        <Section title="📈 30 天趨勢" right={<span className="muted small band-key"><i aria-hidden="true" />藍色帶＝{pet.name}自己的平常範圍</span>}>
+          <div className="trend-keys" role="group" aria-label="趨勢指標">
+            {tkeys.map((k) => <button key={k} className={'tool' + (trend === k ? ' on' : '')} aria-pressed={trend === k} onClick={() => setTrend(k)}>{labelOf(k)}</button>)}
           </div>
           <LineChart points={ser.map((d) => ({ d: d.date, v: d.values[trend] }))} band={baseline(s, pet.id, T, trend)} unit={unitOf(trend)} levels={lv} />
-          <p className="muted small">點的顏色＝當天的提醒程度（綠：穩定、藍：已記錄、黃：多留意、紅：建議諮詢獸醫）。</p>
+          <p className="muted small lv-key">點的顏色＝當天的提醒程度（<i style={{ background: LEVELS[0].color }} />綠：穩定、<i style={{ background: LEVELS[1].color }} />藍：已記錄、<i style={{ background: LEVELS[2].color }} />黃：多留意、<i style={{ background: LEVELS[3].color }} />紅：建議諮詢獸醫）。</p>
         </Section>
       </div>
     </div>
@@ -127,32 +147,27 @@ function HeatMap() {
   const pet = usePet()!
   const T = today()
   const log = logFor(s, pet.id, T)
-  const n = s.zones.length
-  const cols = n <= 4 ? 2 : 3
-  const rows = Math.ceil(n / cols)
-  const W = 600, H = rows * 130
   const max = Math.max(60, ...s.zones.map((z) => log?.zones[z.name] ?? 0))
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="heat">
-      {s.zones.map((z, i) => {
+    <ul className="heat">
+      {s.zones.map((z) => {
         const k = 'zone:' + z.name
         const v = log?.zones[z.name] ?? 0
         const b = baseline(s, pet.id, T, k)
         const d = deviation(k, log ? v : undefined, b, s.zones)
-        const x = (i % cols) * (W / cols) + 6, y = Math.floor(i / cols) * 130 + 6, w = W / cols - 12, h = 118
         const t = Math.min(1, v / max)
-        const r = 10 + Math.sqrt(t) * Math.min(28, w * 0.16)
+        const r = 8 + Math.sqrt(t) * 20
         return (
-          <g key={z.name}>
-            <rect x={x} y={y} width={w} height={h} rx={12} fill="#fffdf8" stroke={d?.concern ? 'var(--bad)' : '#e6ddd0'} strokeWidth={d?.concern ? 3 : 1.5} />
-            <circle cx={x + w - 8 - Math.min(38, w * 0.2)} cy={y + 44} r={r} fill={`rgba(233,120,60,${0.15 + t * 0.6})`} />
-            <text x={x + 12} y={y + 26} className="hz-n">{z.name}{z.hide ? '（躲藏處）' : ''}</text>
-            <text x={x + 12} y={y + 62} className="hz-v">{log ? fmt(k, v) : '—'} 分</text>
-            <text x={x + 12} y={y + 90} className="hz-b">平常 {b ? fmt(k, b.med) : '—'} 分{d?.concern ? (d.z > 0 ? '　▲ 明顯變多' : '　▼ 明顯變少') : ''}</text>
-          </g>
+          <li key={z.name} className={'hz' + (d?.concern ? ' hot' : '')}>
+            <svg className="hz-bub" viewBox="0 0 60 60" aria-hidden="true"><circle cx={30} cy={30} r={r} style={{ fill: `rgba(233,120,60,${0.15 + t * 0.6})` }} /></svg>
+            <span className="hz-n">{z.name}{z.hide ? <small>（躲藏處）</small> : ''}</span>
+            <span className="hz-v"><b>{log ? fmt(k, v) : '—'}</b> 分</span>
+            <span className="hz-b">平常 {b ? fmt(k, b.med) : '—'} 分</span>
+            {d?.concern && <span className="hz-flag">{d.z > 0 ? '▲ 明顯變多' : '▼ 明顯變少'}</span>}
+          </li>
         )
       })}
-    </svg>
+    </ul>
   )
 }
 
@@ -162,7 +177,7 @@ function UsbPanel() {
   const ok = serialSupported()
   const on = u.state === 'connected'
   return (
-    <Section title="🔌 ESP32 USB 連線" right={<span className={'usb-dot ' + u.state}>{on ? `連線中・已收 ${u.count} 筆` : u.state === 'connecting' ? '連線中…' : '未連線'}</span>}>
+    <Section title="🔌 ESP32 USB 連線" right={<span className={'usb-dot stat ' + u.state}>{on ? `連線中・已收 ${u.count} 筆` : u.state === 'connecting' ? '連線中…' : '未連線'}</span>}>
       {!ok ? (
         <p className="flag">這個瀏覽器不支援 USB 連線。請在電腦上用 Chrome 或 Edge 開啟（手機、iPad、Safari、Firefox 都不支援）。</p>
       ) : (

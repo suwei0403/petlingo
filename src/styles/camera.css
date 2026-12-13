@@ -1,0 +1,111 @@
+/* 鏡頭觀察 — 由該頁負責的人維護；共用元件放在 src/styles.css */
+
+/* 狀態膠囊（鏡頭／骨架點） */
+.camp .stat { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); font-weight: 650; padding: 3px 10px; border-radius: 999px; background: #0000000a; color: var(--muted); white-space: nowrap; }
+.camp .stat.connected { background: #e4f3ec; color: var(--ok); }
+.camp .stat.loading { background: #fbf0d9; color: var(--warn); }
+.camp .stat.error, .camp .stat.rec { background: #fbe3df; color: var(--bad); }
+
+/* ---------- 鏡頭畫面：固定 16:9，開鏡頭前後版面不跳 ---------- */
+.cam {
+  position: relative; overflow: hidden; border-radius: var(--radius); margin-top: var(--s-2);
+  aspect-ratio: 16 / 9; background: #2f2a25; isolation: isolate;
+  box-shadow: 0 0 0 1px #00000014 inset;
+}
+@supports not (aspect-ratio: 16 / 9) { .cam { height: 0; padding-top: 56.25%; } }
+.cam video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.cam video.off { display: none; }
+.cam-pose { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.cam-off {
+  position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; align-items: center; justify-content: center;
+  text-align: center; color: #d8cfc3; padding: 20px; font-size: var(--fs-sm); line-height: 1.6;
+  background: radial-gradient(120% 90% at 50% 40%, #3a332c 0%, #2a2520 70%);
+}
+.cam-off-ico { display: grid; place-items: center; inline-size: 52px; block-size: 52px; border-radius: 50%; font-size: 24px; background: #ffffff12; box-shadow: 0 0 0 1px #ffffff1a inset; }
+
+/* 疊在畫面上的讀數：半透明深底＋模糊，任何背景都看得清楚；數字用等寬避免跳動 */
+.cam-meter { position: absolute; left: 10px; top: 10px; right: 10px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+.cam-meter span {
+  background: #1d1915b8; color: #fff; font-size: 13px; font-weight: 600; line-height: 1.4; padding: 3px 10px; border-radius: 999px;
+  font-variant-numeric: tabular-nums; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); box-shadow: 0 0 0 1px #ffffff1f inset;
+}
+/* 記錄中：右下角一顆小紅點＋字，緩慢呼吸（減少動態時不閃） */
+.cam-rec {
+  position: absolute; right: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 700; color: #fff; padding: 2px 9px 2px 8px; border-radius: 999px; background: #1d1915b8;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.cam-rec::before { content: ""; inline-size: 8px; block-size: 8px; border-radius: 50%; background: #ff5a4f; animation: cam-rec 2s ease-in-out infinite; }
+@keyframes cam-rec { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .cam-rec::before { animation: none; } }
+
+/* 控制列：主要開關在左、拍攝在右；手機上拍攝兩顆平分一列 */
+.cam-ctl { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; margin-top: var(--s-3); }
+.cam-dev { width: auto; max-width: 100%; min-width: 0; }
+.cam-shoot { display: flex; gap: var(--s-2); margin-left: auto; }
+
+/* ---------- 骨架點 ---------- */
+.pose-live { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 6px; margin: var(--s-3) 0; }
+.pose-live span { background: var(--paper-2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 10px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.camp .rules { padding-left: 10px; border-left: 2px solid var(--line); }
+.cm-sum { background: #eef8f4; padding: 6px 10px; border-radius: var(--radius-sm); font-variant-numeric: tabular-nums; }
+
+/* ---------- 自動記錄表單：兩欄格線，手機變一欄 ---------- */
+.cm-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); margin-top: var(--s-2); }
+.cm-f { display: grid; gap: 4px; min-width: 0; }
+.cm-f > span:first-child { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); }
+.cm-f.wide { grid-column: 1 / -1; }
+.cm-bg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; }
+.cm-bg .btn { white-space: normal; text-align: center; }
+.cm-range { display: flex; align-items: center; gap: var(--s-3); min-height: 40px; }
+.cm-range input { flex: 1; min-width: 0; }
+.cm-range b { inline-size: 3em; text-align: right; color: var(--pri-d); }
+.cm-go {
+  display: flex; align-items: center; gap: 10px; margin-top: var(--s-4); padding: 10px 14px; min-height: 48px;
+  border: 1.5px solid var(--line); border-radius: var(--radius-sm); background: var(--paper-2); cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.cm-go.on { border-color: #e7a19e; background: #fdf1ef; }
+.cm-go:has(input:disabled) { cursor: not-allowed; opacity: .7; }
+
+/* 時間軸：最新在右邊；每格自動縮放，手機上 60 格也放得下 */
+.timeline-bar {
+  display: flex; gap: 2px; align-items: flex-end; justify-content: flex-end; height: 36px; margin-top: var(--s-3);
+  background: var(--paper-2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 5px 6px; overflow: hidden;
+}
+.timeline-bar > .muted { align-self: center; margin-right: auto; }
+.timeline-bar i { flex: 1 1 0; min-width: 2px; max-width: 8px; height: 4px; background: #d9cfc2; border-radius: 2px; }
+.timeline-bar i.pr { height: 12px; background: #f0c39a; }
+.timeline-bar i.mv { height: 24px; background: var(--pri); }
+.timeline-bar i.lw { box-shadow: inset 0 -4px 0 #e0b100; }
+.timeline-bar i.pc { box-shadow: inset 0 -4px 0 var(--bad); }
+.tl-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: var(--fs-xs); }
+.tl-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.tl-legend i { display: inline-block; inline-size: 8px; block-size: 12px; border-radius: 2px; background: #d9cfc2; }
+.tl-legend i.mv { background: var(--pri); }
+.tl-legend i.pr { background: #f0c39a; }
+.tl-legend i.lw { box-shadow: inset 0 -4px 0 #e0b100; }
+.tl-legend i.pc { box-shadow: inset 0 -4px 0 var(--bad); }
+
+/* ---------- 快照判讀 ---------- */
+.shot { width: 100%; border-radius: var(--radius-sm); display: block; margin-top: var(--s-3); background: var(--paper-2); }
+.burst { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); margin-top: var(--s-3); }
+.burst figure { margin: 0; }
+.burst img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius-sm); display: block; background: var(--paper-2); }
+.burst figcaption { font-size: 12px; color: var(--muted); text-align: center; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.cm-busy { display: inline-flex; align-items: center; gap: 8px; }
+.cm-busy::before { content: ""; inline-size: 12px; block-size: 12px; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--pri); animation: cm-spin 700ms linear infinite; }
+@keyframes cm-spin { to { transform: rotate(360deg); } }
+.vis { background: #f4f8fc; border: 1px solid #c6d7ea; border-left: 4px solid var(--acc); border-radius: var(--radius-sm); padding: 12px 16px; margin-top: var(--s-3); }
+.vis p { margin: 6px 0; }
+.vis .btn { margin-top: 6px; }
+
+@media (max-width: 719.98px) {
+  .cam { border-radius: var(--radius-sm); }
+  .cam-meter span { font-size: 12px; padding: 2px 8px; }
+  .cam-ctl > .btn { flex: 1 1 auto; }
+  .cam-shoot { flex: 1 1 100%; margin-left: 0; }
+  .cam-shoot .btn { flex: 1; }
+  .cm-form { grid-template-columns: minmax(0, 1fr); }
+  .cm-acts .btn { flex: 1 1 auto; }
+}

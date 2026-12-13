@@ -43,66 +43,79 @@ export default function Settings() {
   }
 
   return (
-    <div className="grid2">
+    <div className="grid2 settings">
       <div>
         <Section title="🐾 我的毛孩" right={<button className="btn sm" onClick={() => setEdit(newPet())}>＋ 新增</button>}>
           {s.pets.map((p) => (
-            <div key={p.id} className="pend">
-              <span className="pet-mid">{p.emoji}</span><b>{p.name}</b><span className="muted small">{p.breed}</span>
-              <span className="grow" />
-              <button className="link" onClick={() => setEdit({ ...p })}>編輯</button>
-              <button className="link danger" onClick={() => delPet(p)}>刪除</button>
+            <div key={p.id} className="pet-row">
+              <span className="pet-av" aria-hidden>{p.emoji}</span>
+              <div className="who"><b>{p.name}</b><span className="muted small">{p.breed}</span></div>
+              <div className="acts">
+                <button className="link" onClick={() => setEdit({ ...p })}>編輯</button>
+                <button className="link danger" onClick={() => delPet(p)}>刪除</button>
+              </div>
             </div>
           ))}
           {edit && (
             <div className="pet-form">
-              <div className="row"><input placeholder="名字" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
-                <select value={edit.species} onChange={(e) => setEdit({ ...edit, species: e.target.value as Pet['species'], emoji: e.target.value === 'cat' ? '🐱' : '🐶' })}><option value="cat">貓</option><option value="dog">狗</option></select></div>
-              <div className="row"><input placeholder="品種" value={edit.breed} onChange={(e) => setEdit({ ...edit, breed: e.target.value })} />
-                <input type="month" value={edit.birth} onChange={(e) => setEdit({ ...edit, birth: e.target.value })} title="出生年月" /></div>
-              <div className="row wrap checks">
-                <select style={{ width: 'auto' }} value={edit.sex} onChange={(e) => setEdit({ ...edit, sex: e.target.value as Pet['sex'] })}><option>公</option><option>母</option></select>
-                <select style={{ width: 'auto' }} value={edit.coat} onChange={(e) => setEdit({ ...edit, coat: e.target.value as Pet['coat'] })}><option>短毛</option><option>長毛</option><option>厚毛</option></select>
+              <div className="pf-grid">
+                <label>名字<input placeholder="名字" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
+                <label>種類<select value={edit.species} onChange={(e) => setEdit({ ...edit, species: e.target.value as Pet['species'], emoji: e.target.value === 'cat' ? '🐱' : '🐶' })}><option value="cat">貓</option><option value="dog">狗</option></select></label>
+                <label>品種<input placeholder="品種" value={edit.breed} onChange={(e) => setEdit({ ...edit, breed: e.target.value })} /></label>
+                <label>出生年月<input type="month" value={edit.birth} onChange={(e) => setEdit({ ...edit, birth: e.target.value })} title="出生年月" /></label>
+                <label>性別<select value={edit.sex} onChange={(e) => setEdit({ ...edit, sex: e.target.value as Pet['sex'] })}><option>公</option><option>母</option></select></label>
+                <label>毛量<select value={edit.coat} onChange={(e) => setEdit({ ...edit, coat: e.target.value as Pet['coat'] })}><option>短毛</option><option>長毛</option><option>厚毛</option></select></label>
+              </div>
+              <div className="pf-checks">
                 <label><input type="checkbox" checked={edit.neutered} onChange={(e) => setEdit({ ...edit, neutered: e.target.checked })} /> 已結紮</label>
                 <label><input type="checkbox" checked={edit.brachy} onChange={(e) => setEdit({ ...edit, brachy: e.target.checked })} /> 短吻（如法鬥、巴哥、波斯貓）</label>
               </div>
-              <div className="chips">{CONDS.map((c) => <button key={c} className={edit.conditions.includes(c) ? 'on' : ''} onClick={() => setEdit({ ...edit, conditions: edit.conditions.includes(c) ? edit.conditions.filter((x) => x !== c) : [...edit.conditions, c] })}>{c}</button>)}</div>
+              <div className="pf-label">
+                <span>健康狀況</span>
+                <div className="chips">{CONDS.map((c) => <button key={c} aria-pressed={edit.conditions.includes(c)} className={edit.conditions.includes(c) ? 'on' : ''} onClick={() => setEdit({ ...edit, conditions: edit.conditions.includes(c) ? edit.conditions.filter((x) => x !== c) : [...edit.conditions, c] })}>{c}</button>)}</div>
+              </div>
               <p className="muted small">上面是獸醫曾告知的狀況，用在外出提醒的風險評估。</p>
-              <div className="row"><button className="btn" onClick={savePet}>儲存</button>{s.pets.length > 0 && <button className="btn ghost" onClick={() => setEdit(null)}>取消</button>}</div>
+              <div className="pf-acts"><button className="btn" onClick={savePet}>儲存</button>{s.pets.length > 0 && <button className="btn ghost" onClick={() => setEdit(null)}>取消</button>}</div>
             </div>
           )}
         </Section>
 
         <Section title="🗺️ 家裡的觀察區域（攝影機節點）">
-          {s.zones.map((z, i) => (
-            <div key={i} className="row">
-              <input value={z.name} onChange={(e) => setState((x) => ({ ...x, zones: x.zones.map((y, j) => (j === i ? { ...y, name: e.target.value } : y)) }))} />
-              <label className="small nowrap"><input type="checkbox" style={{ width: 'auto' }} checked={z.hide} onChange={(e) => setState((x) => ({ ...x, zones: x.zones.map((y, j) => (j === i ? { ...y, hide: e.target.checked } : y)) }))} /> 躲藏處</label>
-              <button className="link danger" onClick={() => setState((x) => ({ ...x, zones: x.zones.filter((_, j) => j !== i) }))}>移除</button>
-            </div>
-          ))}
+          <div className="zone-list">
+            {s.zones.map((z, i) => (
+              <div key={i} className="zone">
+                <input aria-label="區域名稱" value={z.name} onChange={(e) => setState((x) => ({ ...x, zones: x.zones.map((y, j) => (j === i ? { ...y, name: e.target.value } : y)) }))} />
+                <label className="zone-hide"><input type="checkbox" checked={z.hide} onChange={(e) => setState((x) => ({ ...x, zones: x.zones.map((y, j) => (j === i ? { ...y, hide: e.target.checked } : y)) }))} /> 躲藏處</label>
+                <button className="link danger" onClick={() => setState((x) => ({ ...x, zones: x.zones.filter((_, j) => j !== i) }))}>移除</button>
+              </div>
+            ))}
+          </div>
           <button className="btn sm ghost mt" onClick={() => setState((x) => ({ ...x, zones: [...x.zones, { name: '新區域', hide: false }] }))}>＋ 新增區域</button>
           <p className="muted small">標成「躲藏處」的區域（例如床底），停留時間「增加」才會被當成需要留意的訊號。</p>
         </Section>
       </div>
       <div>
         <Section title="🔎 毛語解碼的 AI">
-          <label className="row"><input type="checkbox" style={{ width: 'auto' }} checked={s.settings.cloudAI} onChange={(e) => setState((x) => ({ ...x, settings: { ...x.settings, cloudAI: e.target.checked } }))} /> 使用 Claude 撰寫解碼說明（只會送出勾選的行為與檢索到的段落，不送照片）</label>
+          <label className="dec-toggle"><input type="checkbox" checked={s.settings.cloudAI} onChange={(e) => setState((x) => ({ ...x, settings: { ...x.settings, cloudAI: e.target.checked } }))} /> <span>使用 Claude 撰寫解碼說明（只會送出勾選的行為與檢索到的段落，不送照片）</span></label>
           {isWeb() && <WebCode onChange={() => { setCfg(null); isConfigured().then(setCfg) }} />}
-          <p className="small">狀態：{cfg === null ? '檢查中…' : cfg ? (ai === 'local' ? `可以使用，但上次呼叫失敗（${WHY[why] ?? why}），暫用規則版` : '可以使用 Claude ✓') : isWeb() ? (getCode() ? '中繼伺服器還沒設定好或連不上，使用規則版' : '沒有輸入 AI 通行碼，使用規則版（所有功能仍可用）') : '未設定金鑰，使用規則版（離線也能用）'}</p>
+          <p className="small ai-status" aria-live="polite">狀態：{cfg === null ? '檢查中…' : cfg ? (ai === 'local' ? `可以使用，但上次呼叫失敗（${WHY[why] ?? why}），暫用規則版` : '可以使用 Claude ✓') : isWeb() ? (getCode() ? '中繼伺服器還沒設定好或連不上，使用規則版' : '沒有輸入 AI 通行碼，使用規則版（所有功能仍可用）') : '未設定金鑰，使用規則版（離線也能用）'}</p>
           {isWeb()
             ? <p className="muted small">網頁版透過 Cloudflare 中繼伺服器呼叫 Claude，金鑰放在伺服器上、網頁看不到；通行碼只存在這台裝置，不會進備份檔。同一個網路每分鐘最多 30 次。</p>
             : <p className="muted small">設定方式：在程式資料夾建立 <code>.env</code>，寫入 <code>ANTHROPIC_API_KEY=你的金鑰</code>，再重新啟動。</p>}
           <p className="muted small">AI 只能根據知識庫段落說明、每點都要標引用；伺服器會檢查引用與診斷字眼，不合格就自動改用規則版。</p>
         </Section>
         <Section title="💾 資料">
-          <div className="row wrap">
+          <div className="data-acts">
             <button className="btn" onClick={() => confirm('載入示範資料會取代目前所有資料，確定？') && replaceState(demoState())}>載入示範資料</button>
             <button className="btn ghost" onClick={exportJson}>匯出備份</button>
             <label className="btn ghost">匯入備份<input type="file" accept="application/json" hidden onChange={(e) => importJson(e.target.files?.[0])} /></label>
-            <button className="btn danger" onClick={() => confirm('清除所有資料？這無法復原。') && replaceState({ ...demoState(), pets: [], readings: [], days: [], observations: [], records: [], outings: [], activePet: '' })}>清除全部</button>
           </div>
           <p className="muted small">所有資料只存在這台電腦的瀏覽器（localStorage）。示範資料的日期會跟著今天自動調整。</p>
+          <div className="danger-zone">
+            <h4>危險操作</h4>
+            <p className="small muted">清除這台裝置上所有毛孩與紀錄，無法復原。需要的話先匯出備份。</p>
+            <button className="btn danger" onClick={() => confirm('清除所有資料？這無法復原。') && replaceState({ ...demoState(), pets: [], readings: [], days: [], observations: [], records: [], outings: [], activePet: '' })}>清除全部</button>
+          </div>
         </Section>
       </div>
     </div>
@@ -123,11 +136,11 @@ function WebCode({ onChange }: { onChange: () => void }) {
     onChange()
   }
   return (
-    <div className="row wrap">
+    <div className="webcode">
       <span className="small nowrap">AI 通行碼</span>
-      <input type="password" autoComplete="off" style={{ width: 180 }} value={v} onChange={(e) => setV(e.target.value)} placeholder="向老師索取" />
+      <input type="password" autoComplete="off" aria-label="AI 通行碼" value={v} onChange={(e) => setV(e.target.value)} placeholder="向老師索取" />
       <button className="btn sm" onClick={save}>儲存並測試</button>
-      {msg && <span className="small">{msg}</span>}
+      {msg && <span className="small msg">{msg}</span>}
     </div>
   )
 }

@@ -5,6 +5,12 @@ import { resizeImage, Section } from '../ui'
 const TYPES: RecordType[] = ['疫苗', '用藥', '檢查', '回診', '排便', '照片', '生活紀錄']
 const ICON: Record<RecordType, string> = { 疫苗: '💉', 用藥: '💊', 檢查: '🔬', 回診: '🏥', 排便: '💩', 照片: '📷', 生活紀錄: '📝' }
 
+/** 兩個 YYYY-MM-DD 相差幾天（b − a） */
+const dayDiff = (a: string, b: string) => {
+  const t = (x: string) => { const [y, m, d] = x.split('-').map(Number); return Date.UTC(y, m - 1, d) }
+  return Math.round((t(b) - t(a)) / 86400000)
+}
+
 export default function Passport() {
   const s = useStore()
   const pet = usePet()!
@@ -15,6 +21,17 @@ export default function Passport() {
   const mine = s.records.filter((r) => r.petId === pet.id).sort((a, b) => b.date.localeCompare(a.date))
   const list = filter === '全部' ? mine : mine.filter((r) => r.type === filter)
   const upcoming = mine.filter((r) => r.next && r.next >= addDays(T, -30) && r.next <= addDays(T, 45)).sort((a, b) => a.next!.localeCompare(b.next!))
+  const lateN = upcoming.filter((r) => r.next! < T).length
+
+  // 時間軸依月份分段，手機上一眼看出時間距離
+  const groups: { ym: string; items: HealthRecord[] }[] = []
+  for (const r of list) {
+    const ym = r.date.slice(0, 7)
+    const g = groups[groups.length - 1]
+    if (g && g.ym === ym) g.items.push(r)
+    else groups.push({ ym, items: [r] })
+  }
+  const ymText = (ym: string) => `${ym.slice(0, 4)} 年 ${Number(ym.slice(5, 7))} 月`
 
   const add = () => {
     if (!f.title.trim() && !f.photo) return
@@ -25,30 +42,59 @@ export default function Passport() {
   const pick = async (file?: File) => { if (file) setF({ ...f, photo: await resizeImage(file) }) }
 
   return (
-    <div className="grid2">
+    <div className="grid2 passport">
       <div>
-        <Section title={`📘 ${pet.name} 的健康護照`}>
-          <div className="passport-h">
-            <span className="pet-big">{pet.emoji}</span>
-            <div>
-              <b>{pet.name}</b>（{pet.species === 'cat' ? '貓' : '狗'}・{pet.breed}）<br />
-              <span className="muted small">{pet.sex}・{pet.neutered ? '已結紮' : '未結紮'}・{ageText(pet.birth)}{pet.brachy ? '・短吻' : ''}{pet.conditions.length ? '・' + pet.conditions.join('、') : ''}</span>
+        <section className="card pp-head">
+          <span className="pp-avatar" aria-hidden="true">{pet.emoji}</span>
+          <div className="pp-id">
+            <span className="pp-kicker">📘 健康護照</span>
+            <h2>{pet.name} <span className="pp-sp">（{pet.species === 'cat' ? '貓' : '狗'}・{pet.breed}）</span></h2>
+            <div className="pp-facts">
+              <span>{pet.sex}</span>
+              <span>{pet.neutered ? '已結紮' : '未結紮'}</span>
+              <span>{ageText(pet.birth)}</span>
+              {pet.brachy && <span>短吻</span>}
+              {pet.conditions.map((c) => <span key={c} className="cond">{c}</span>)}
             </div>
           </div>
-        </Section>
-        <Section title="⏰ 近期提醒">
+          <dl className="pp-stats">
+            <div><dt>紀錄</dt><dd>{mine.length}</dd></div>
+            <div className={lateN ? 'late' : ''}><dt>{lateN ? '已過期' : '近期提醒'}</dt><dd>{lateN || upcoming.length}</dd></div>
+          </dl>
+        </section>
+
+        <Section title="⏰ 近期提醒" className="pp-remind">
           {!upcoming.length && <p className="muted small">近期沒有到期的疫苗或用藥。</p>}
-          {upcoming.map((r) => {
-            const late = r.next! < T
-            return <div key={r.id} className={'remind' + (late ? ' late' : '')}>{ICON[r.type]} {r.title}：{r.next}{late ? '（已過期，記得補上）' : ''}</div>
-          })}
+          {upcoming.length > 0 && (
+            <ul className="remind-list">
+              {upcoming.map((r) => {
+                const late = r.next! < T
+                const left = dayDiff(T, r.next!)
+                return (
+                  <li key={r.id} className={'remind' + (late ? ' late' : '')}>
+                    <span className="remind-i" aria-hidden="true">{ICON[r.type]}</span>
+                    <span className="remind-t"><b>{r.title}</b><span className="remind-d">{r.next}</span></span>
+                    <span className="remind-b">{late ? '已過期，記得補上' : left === 0 ? '今天' : `還有 ${left} 天`}</span>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
         </Section>
-        <Section title="新增紀錄">
-          <div className="chips">{TYPES.map((t) => <button key={t} className={f.type === t ? 'on' : ''} onClick={() => setF({ ...f, type: t })}>{ICON[t]} {t}</button>)}</div>
-          <div className="row"><input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /><input placeholder="標題（例：三合一疫苗）" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></div>
-          <textarea rows={2} placeholder="內容（醫院、劑量、醫師說明…）" value={f.detail} onChange={(e) => setF({ ...f, detail: e.target.value })} />
-          {(f.type === '疫苗' || f.type === '用藥' || f.type === '回診') && <div className="row"><span className="small">下次日期</span><input type="date" value={f.next} onChange={(e) => setF({ ...f, next: e.target.value })} /></div>}
-          <div className="row">
+
+        <Section title="新增紀錄" className="pp-form">
+          <div className="pp-types" role="group" aria-label="紀錄類型">
+            {TYPES.map((t) => <button key={t} className={f.type === t ? 'on' : ''} aria-pressed={f.type === t} onClick={() => setF({ ...f, type: t })}><span aria-hidden="true">{ICON[t]}</span> {t}</button>)}
+          </div>
+          <div className="pp-fields">
+            <label className="pp-f pp-date"><span>日期</span><input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></label>
+            <label className="pp-f pp-title"><span>標題</span><input placeholder="標題（例：三合一疫苗）" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
+          </div>
+          <textarea rows={2} aria-label="內容" placeholder="內容（醫院、劑量、醫師說明…）" value={f.detail} onChange={(e) => setF({ ...f, detail: e.target.value })} />
+          {(f.type === '疫苗' || f.type === '用藥' || f.type === '回診') && (
+            <label className="pp-f pp-next"><span>下次日期</span><input type="date" value={f.next} onChange={(e) => setF({ ...f, next: e.target.value })} /></label>
+          )}
+          <div className="row pp-actions">
             <label className="btn ghost sm">📷 加照片<input type="file" accept="image/*" hidden onChange={(e) => pick(e.target.files?.[0])} /></label>
             {f.photo && <img src={f.photo} className="thumb" alt="" />}
             <span className="grow" />
@@ -57,20 +103,30 @@ export default function Passport() {
         </Section>
       </div>
       <div>
-        <Section title="紀錄" right={<select style={{ width: 'auto' }} value={filter} onChange={(e) => setFilter(e.target.value as RecordType | '全部')}><option>全部</option>{TYPES.map((t) => <option key={t}>{t}</option>)}</select>}>
+        <Section title="紀錄" className="pp-records" right={<select aria-label="篩選類型" style={{ width: 'auto' }} value={filter} onChange={(e) => setFilter(e.target.value as RecordType | '全部')}><option>全部</option>{TYPES.map((t) => <option key={t}>{t}</option>)}</select>}>
           {!list.length && <p className="muted small">還沒有紀錄。</p>}
           <div className="timeline">
-            {list.map((r) => (
-              <div key={r.id} className="rec">
-                <span className="rec-i">{ICON[r.type]}</span>
-                <div className="grow">
-                  <div><b>{r.title}</b> <span className="tag">{r.type}</span> <span className="muted small">{r.date}</span></div>
-                  {r.detail && <div className="small">{r.detail}</div>}
-                  {r.next && <div className="small muted">下次：{r.next}</div>}
-                  {r.photo && <img src={r.photo} className="photo" alt={r.title} />}
-                </div>
-                <button className="link danger" onClick={() => confirm(`刪除「${r.title}」？`) && setState((x) => ({ ...x, records: x.records.filter((y) => y.id !== r.id) }))}>刪除</button>
-              </div>
+            {groups.map((g) => (
+              <section key={g.ym} className="tl-month">
+                <h4 className="tl-m">{ymText(g.ym)}</h4>
+                <ol>
+                  {g.items.map((r) => (
+                    <li key={r.id} className="rec">
+                      <span className="rec-i" aria-hidden="true">{ICON[r.type]}</span>
+                      <div className="rec-body">
+                        <div className="rec-top">
+                          <b className="rec-t">{r.title}</b>
+                          <button className="link danger rec-del" onClick={() => confirm(`刪除「${r.title}」？`) && setState((x) => ({ ...x, records: x.records.filter((y) => y.id !== r.id) }))}>刪除</button>
+                        </div>
+                        <div className="rec-meta"><span className="tag">{r.type}</span> <span className="muted small">{r.date}</span></div>
+                        {r.detail && <div className="small rec-d">{r.detail}</div>}
+                        {r.next && <div className="small muted rec-n">下次：{r.next}</div>}
+                        {r.photo && <img src={r.photo} className="photo" alt={r.title} loading="lazy" decoding="async" />}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </section>
             ))}
           </div>
         </Section>
