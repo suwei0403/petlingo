@@ -8,7 +8,20 @@
 - 轉發：同一個 Wi-Fi 下的手機／電腦用瀏覽器開 `http://<Pi 的 IP>:8080/api/today` 就看得到；`--forward URL` 可再把每筆 POST 到伺服器。
 - 午夜自動送 `RESET` 給 Arduino，讓 OLED 的今日累計歸零。
 
-## 安裝與執行
+## 一鍵安裝（建議）
+```bash
+git clone https://github.com/suwei0403/petlingo.git
+cd petlingo/raspberrypi
+sh install.sh            # 裝 pyserial、序列埠權限、下載 PetLingo 網頁、設定開機自動執行
+sudo reboot              # 第一次要重開機一次，序列埠權限才會生效
+```
+- 還沒接 Arduino 想先試：`sh install.sh --fake`（服務用模擬資料）。
+- 網站改版後只更新網頁：`sh install.sh --web-only`。不要網頁：`--no-web`。
+- 裝好後，同一個 Wi-Fi 的手機／電腦打開 `http://<Pi 的 IP>:8080/` 就是 PetLingo App；「看見變化」頁的 **🍓 Raspberry Pi 連線** 會自動連上這台 Pi，Arduino 的吃喝量就進到 App 裡，也能按鈕啟動逗貓棒、秤歸零。
+- 電腦上的本機版（`http://localhost:5191/`）也可以在那一區輸入 Pi 的 IP 連線。GitHub Pages 的 https 網站不行（瀏覽器不讓 https 頁面讀 http 的 Pi）。
+- 從 Pi 提供的網頁（http）打開時，鏡頭觀察等需要相機的功能，手機瀏覽器會擋；那些功能請用 GitHub Pages 網站。
+
+## 手動安裝與執行
 ```bash
 sudo apt install python3-serial          # 只需要 pyserial，其餘都是 Python 內建
 sudo usermod -aG dialout $USER           # 讓自己有權限讀序列埠（做完要重新登入）
@@ -16,7 +29,7 @@ python3 petlingo_bridge.py --fake        # 先不接 Arduino，用模擬資料�
 python3 petlingo_bridge.py               # 自動找 /dev/ttyACM*、/dev/ttyUSB*
 python3 petlingo_bridge.py --port /dev/ttyACM0 --port /dev/ttyACM1   # 兩塊 Arduino
 ```
-參數：`--data-dir` 資料夾、`--http 0.0.0.0:8080`（`off` 不開）、`--forward URL`。
+參數：`--data-dir` 資料夾、`--http 0.0.0.0:8080`（`off` 不開）、`--forward URL`、`--web 資料夾`（預設 `web/`，裡面有 `index.html` 才會提供網頁；`off` 不提供）。
 
 ## HTTP API
 | 方法 | 路徑 | 說明 |
@@ -30,7 +43,7 @@ python3 petlingo_bridge.py --port /dev/ttyACM0 --port /dev/ttyACM1   # 兩塊 Ar
 
 API 沒有密碼，只適合在家裡／比賽現場的區域網路使用，不要開到網際網路上。
 
-## 開機自動執行（systemd）
+## 開機自動執行（systemd，手動版；install.sh 已經幫你做好）
 ```bash
 sudo cp petlingo-bridge.service /etc/systemd/system/
 sudo nano /etc/systemd/system/petlingo-bridge.service   # 改 User 與路徑
