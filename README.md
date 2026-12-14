@@ -44,6 +44,7 @@ src/
   analysis.ts      基準與多訊號判斷
   store.ts         資料存取（localStorage）
   serial.ts        ESP32 USB（Web Serial）
+  pi.ts            Raspberry Pi 連線（讀 Pi 的 HTTP API）
   camera.ts        鏡頭動靜與在場
   merge.ts         多鏡頭分鐘資料合併
   share.ts         加密分享（AES-GCM＋Worker KV）
@@ -62,7 +63,7 @@ worker/
   src/index.ts     Cloudflare Worker 中繼伺服器
 esp32/PetLingo_Scale/   ESP32 韌體 v2（設定在 config.h）
 arduino/PetLingo_Uno/                    Arduino Uno／Nano 原型程式
-raspberrypi/petlingo_bridge.py           Pi 收集轉發程式
+raspberrypi/petlingo_bridge.py           Pi 收集轉發程式（install.sh 一鍵安裝）
 public/models/     兩個 ONNX 模型
 ```
 
@@ -154,7 +155,7 @@ GitHub Pages 只能放靜態網頁，金鑰不能放進網頁，所以另外用 
 
 ## Arduino＋Raspberry Pi 硬體原型
 - `arduino/PetLingo_Uno/`：Arduino Uno／Nano 程式（碗下荷重元＋HX711、超音波、伺服馬達逗貓棒、水位感測器、OLED、LED）。接線表、函式庫、校正步驟見 [`arduino/README.md`](arduino/README.md)。`food`／`water`／`zone` 的格式和 ESP32 相同，也能直接插電腦用網頁讀；網頁不認得的 `level`／`event`／`status` 會略過。
-- `raspberrypi/petlingo_bridge.py`：Pi 只負責收集 Arduino 資料（存成每日 JSONL）並轉發（區域網路 HTTP API、可選 POST 到伺服器），不跑模型。說明見 [`raspberrypi/README.md`](raspberrypi/README.md)。
+- `raspberrypi/petlingo_bridge.py`：Pi 只負責收集 Arduino 資料（存成每日 JSONL）並轉發（區域網路 HTTP API、可選 POST 到伺服器），不跑模型。一鍵安裝 `sh raspberrypi/install.sh` 後，手機開 `http://<Pi 的 IP>:8080/` 就是 App，「看見變化」頁的 🍓 Raspberry Pi 連線會自動讀 Pi 的資料。說明見 [`raspberrypi/README.md`](raspberrypi/README.md)。
 
 ## 行為學知識庫（RAG）
 - 在「知識庫」頁上傳 PDF（需可選取文字）、Word（.docx）或 .txt。系統切段後存在瀏覽器的 IndexedDB。

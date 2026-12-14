@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { go } from '../App'
 import { baseline, checkDay, deviation, fmt, labelOf, LEVELS, logFor, pendingOf, POSE_KEYS, series, unitOf } from '../analysis'
 import { dayOf, hm, md, setState, today, uid, useStore, usePet, type Metric, type Reading } from '../store'
 import { LineChart, Section } from '../ui'
 import { setManual, sourcesOf, splitOf } from '../merge'
 import { connect, disconnect, modeName, SENSORS, sensorName, serialSupported, useSerial } from '../serial'
+import { blockedByHttps, connectPi, disconnectPi, normalizePiUrl, piCmd, savedPiUrl, servedByPi, usePi } from '../pi'
 
 const KIND: Record<Metric, { name: string; unit: string; step: number; def: number }> = {
   weight: { name: '體重', unit: 'kg', step: 0.01, def: 4.2 },
@@ -58,6 +59,7 @@ export default function Sense() {
     <div className="grid2 sense">
       <div>
         <UsbPanel />
+        <PiPanel />
         <Section title="✍️ 手動輸入量測（沒有接硬體時）">
           <p className="muted small">接上 ESP32 後資料會自動進來；沒有硬體時可以在這裡手動模擬。四腳站穩才正式紀錄；未站穩、移碗、灑出、多寵共食都會標示「待確認」，避免錯誤資料進入分析。</p>
           <div className="meas">
@@ -198,6 +200,52 @@ function Sources() {
       </ul>
       <button className="link" onClick={() => go('camera')}>合併其他鏡頭的資料 →</button>
     </div>
+  )
+}
+
+const PI_CODE = 'https://github.com/suwei0403/petlingo/tree/main/raspberrypi'
+
+function PiPanel() {
+  const p = usePi()
+  const pet = usePet()!
+  const [url, setUrl] = useState(savedPiUrl)
+  const [cmdMsg, setCmdMsg] = useState('')
+  const on = p.state === 'connected'
+  const busy = p.state === 'connecting'
+  const https = blockedByHttps(normalizePiUrl(url) || 'http:')
+  const cmd = async (c: string) => setCmdMsg(await piCmd(c))
+  // 網頁是 Pi 自己提供的：打開就自動連上這台 Pi
+  useEffect(() => { if (servedByPi() && p.state === 'idle') connectPi(location.origin) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Section title="🍓 Raspberry Pi 連線" right={<span className={'usb-dot stat ' + p.state}>{on ? `連線中・已收 ${p.count} 筆` : busy ? '連線中…' : '未連線'}</span>}>
+      <p className="muted small">Arduino 用 USB 接在 Raspberry Pi 上，Pi 負責收集資料；這裡每 2 秒向 Pi 讀新資料，格式和 ESP32 相同。沒寫寵物名字的資料會記在目前選的 <b>{pet.emoji}{pet.name}</b>。</p>
+      {https && !on && <p className="flag small">這個網站是 https，瀏覽器不讓它連 Pi（http）。請在同一個 Wi-Fi 的手機／電腦打開 <b>Pi 提供的網頁 http://&lt;Pi 的 IP&gt;:8080/</b>，或用電腦上的本機版。</p>}
+      <div className="row">
+        <input aria-label="Pi 的位址" placeholder="Pi 的 IP，例如 192.168.1.23" value={url} disabled={on || busy || servedByPi()} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !on) connectPi(url) }} />
+        {!on ? <button className="btn" disabled={busy} onClick={() => connectPi(url)}>連接 Pi</button> : <button className="btn ghost" onClick={() => disconnectPi()}>中斷連線</button>}
+      </div>
+      {p.message && <p className={'small ' + (p.state === 'error' ? 'flag' : 'muted')}>{p.message}</p>}
+      {on && (p.level !== null || p.approaches > 0) && (
+        <p className="small">{p.level !== null && <span className={p.low ? 'flag' : ''}>💧 水位 {Math.round(p.level)}%{p.low ? '（快沒水了）' : ''}</span>}{p.level !== null && p.approaches > 0 && '・'}{p.approaches > 0 && <span>靠近碗 {p.approaches} 次</span>}<span className="muted">（收到的量測紀錄在上方 USB 區）</span></p>
+      )}
+      {on && (
+        <div className="row wrap">
+          <button className="btn ghost" onClick={() => cmd('TEASE')}>🪶 逗貓棒</button>
+          <button className="btn ghost" onClick={() => cmd('TARE')}>⚖️ 秤歸零</button>
+          <button className="btn ghost" onClick={() => cmd('STATUS')}>📋 回報狀態</button>
+          {cmdMsg && <span className="muted small">{cmdMsg}</span>}
+        </div>
+      )}
+      <details className="mt">
+        <summary className="small">怎麼安裝 Pi 的程式？</summary>
+        <pre className="code">{`git clone https://github.com/suwei0403/petlingo.git
+cd petlingo/raspberrypi
+sh install.sh            # 裝好、下載網頁、設定開機自動執行
+sudo reboot              # 第一次要重開機一次
+# 還沒接 Arduino 想先試：sh install.sh --fake`}</pre>
+        <p className="muted small">之後手機在同一個 Wi-Fi 打開 http://&lt;Pi 的 IP&gt;:8080/ 就是 PetLingo，這一區會自動連上這台 Pi。程式與接線說明：<a href={PI_CODE} target="_blank" rel="noreferrer">GitHub 上的 raspberrypi 資料夾</a>、<a href="https://github.com/suwei0403/petlingo/tree/main/arduino" target="_blank" rel="noreferrer">arduino 資料夾</a>。</p>
+      </details>
+    </Section>
   )
 }
 

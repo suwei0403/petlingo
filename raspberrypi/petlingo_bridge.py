@@ -16,12 +16,15 @@ Raspberry Pi 在原型裡當「主機」：用 USB 接一塊或兩塊 Arduino，
 執行：            python3 petlingo_bridge.py                  自動找 /dev/ttyACM* 與 /dev/ttyUSB*
                  python3 petlingo_bridge.py --port /dev/ttyACM0 --port /dev/ttyACM1
                  python3 petlingo_bridge.py --fake           沒有 Arduino 時用模擬資料測試
+網頁：            web/ 資料夾有 PetLingo 網頁（install.sh 會下載）時，手機開 http://<Pi 的 IP>:8080/ 就是 App，
+                 「看見變化」頁的「Raspberry Pi 連線」會自動讀這台 Pi 的資料
 """
 from __future__ import annotations
 
 import argparse
 import glob
 import json
+import mimetypes
 import os
 import random
 import sys
@@ -253,7 +256,9 @@ class FakeBoard(Board):
         return True
 
 
-def make_handler(store: Store, boards: list[Board]):
+def make_handler(store: Store, boards: list[Board], web: Path | None = None):
+    web_root = web.resolve() if web else None
+
     class Handler(BaseHTTPRequestHandler):
         def _json(self, code: int, obj) -> None:
             body = json.dumps(obj, ensure_ascii=False).encode()
@@ -269,7 +274,31 @@ def make_handler(store: Store, boards: list[Board]):
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Private-Network", "true")   # Chrome 區域網路存取的預檢
             self.end_headers()
+
+        def _static(self, path: str) -> bool:
+            """web/ 資料夾裡的 PetLingo 網頁（沒有就回 False）。"""
+            if not web_root:
+                return False
+            f = (web_root / path.lstrip("/")).resolve()
+            if f.is_dir():
+                f = f / "index.html"
+            if not f.is_relative_to(web_root) or not f.is_file():
+                return False
+            body = f.read_bytes()
+            ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+            if f.suffix in (".mjs", ".js"):
+                ctype = "text/javascript"
+            elif f.suffix == ".wasm":
+                ctype = "application/wasm"
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-cache" if f.name == "index.html" else "max-age=86400")
+            self.end_headers()
+            self.wfile.write(body)
+            return True
 
         def do_GET(self):
             u = urlparse(self.path)
@@ -285,9 +314,11 @@ def make_handler(store: Store, boards: list[Board]):
                     n = 0
                 items, nxt = store.since(n)
                 self._json(200, {"items": items, "next": nxt})
-            elif u.path in ("/", "/api"):
+            elif u.path == "/api" or (u.path == "/" and not web_root):
                 self._json(200, {"name": "PetLingo bridge", "boards": [b.port for b in boards],
                                  "endpoints": ["/api/today", "/api/latest", "/api/readings?since=0", "POST /api/cmd"]})
+            elif not u.path.startswith("/api") and self._static(u.path):
+                pass
             else:
                 self._json(404, {"error": "not found"})
 
@@ -325,6 +356,8 @@ def main() -> None:
     ap.add_argument("--http", default="0.0.0.0:8080", help="HTTP API 位址:埠；off 表示不開")
     ap.add_argument("--forward", help="每筆資料再 POST 到這個網址（選用）")
     ap.add_argument("--fake", action="store_true", help="不接 Arduino，用模擬資料")
+    ap.add_argument("--web", default=str(Path(__file__).with_name("web")),
+                    help="PetLingo 網頁資料夾（有 index.html 才會提供）；off 表示不提供")
     a = ap.parse_args()
 
     store = Store(Path(a.data_dir), a.forward)
@@ -341,8 +374,11 @@ def main() -> None:
 
     if a.http != "off":
         host, _, port = a.http.rpartition(":")
-        srv = ThreadingHTTPServer((host or "0.0.0.0", int(port)), make_handler(store, boards))
+        web = Path(a.web) if a.web != "off" and (Path(a.web) / "index.html").is_file() else None
+        srv = ThreadingHTTPServer((host or "0.0.0.0", int(port)), make_handler(store, boards, web))
         log(f"HTTP API：http://{host or '0.0.0.0'}:{port}/api/today（資料存在 {os.path.abspath(a.data_dir)}）")
+        if web:
+            log(f"PetLingo 網頁：http://<Pi 的 IP>:{port}/（檔案在 {web.resolve()}）")
         threading.Thread(target=srv.serve_forever, daemon=True).start()
 
     try:
