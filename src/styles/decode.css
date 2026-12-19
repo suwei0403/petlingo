@@ -250,3 +250,12 @@ label.btn.disabled { opacity: .5; pointer-events: none; }
 .usb-log .muted { color: #b9ad9e; }
 .usb-log .skip { opacity: .6; }
 pre.code { max-width: 100%; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+/* 帳號與雲端同步 */
+.cloud-user { display: flex; align-items: center; gap: 12px; padding: 4px 0 10px; }
+.cloud-user img { inline-size: 44px; block-size: 44px; border-radius: 50%; flex: none; }
+.cloud-user .who { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.cloud-user .who span { overflow-wrap: anywhere; }
+.sync-state { margin: 0 0 8px; font-weight: 600; color: var(--muted); }
+.sync-state.synced { color: var(--ok); }
+.sync-state.error { color: var(--bad); }
+.sync-state.offline { color: var(--warn); }

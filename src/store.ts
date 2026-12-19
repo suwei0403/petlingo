@@ -1,4 +1,4 @@
-// 資料層：全部存在這台電腦的瀏覽器（localStorage），不上傳。
+// 資料層：存在這台裝置的瀏覽器（localStorage）。登入後由 src/cloud.ts 自動和雲端同步；訪客模式不上傳。
 import { useSyncExternalStore } from 'react'
 import type { CamLog } from './merge'
 
@@ -132,6 +132,8 @@ export function setState(fn: (s: State) => State) {
   listeners.forEach((l) => l())
 }
 export function replaceState(s: State) { setState(() => s) }
+/** 資料有變動時通知（雲端同步用） */
+export const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
 export const useStore = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => state)
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4)
