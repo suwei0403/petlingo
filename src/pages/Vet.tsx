@@ -1,3 +1,4 @@
+import paw from '../paw.svg'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { PassportView } from '../components/PassportView'
 import { SharePanel } from '../components/SharePanel'
@@ -64,7 +65,7 @@ export function SharedView({ code, secure }: { code: string; secure?: boolean })
   if (env.exp && Date.now() > env.exp) return <div className="empty share-state"><div className="share-state-i" aria-hidden="true">⏰</div><h2>這個分享連結已經失效</h2><p>請飼主重新產生一個連結。</p></div>
   return (
     <div className="app shared"><main className="vet-page">
-      <p className="share-bar no-print"><span className="share-brand" aria-hidden="true">🐾</span><span><b>毛語蒟蒻 PetLingo 分享</b>・唯讀{env.once ? '・一次性（關閉後無法再開，需要可列印或存成 PDF）' : ''}{env.exp ? `・有效到 ${new Date(env.exp).toLocaleString('zh-TW')}` : ''}</span></p>
+      <p className="share-bar no-print"><img className="share-brand" src={paw} alt="" /><span><b>毛語蒟蒻 PetLingo 分享</b>・唯讀{env.once ? '・一次性（關閉後無法再開，需要可列印或存成 PDF）' : ''}{env.exp ? `・有效到 ${new Date(env.exp).toLocaleString('zh-TW')}` : ''}</span></p>
       {env.k === 'passport' ? <PassportView data={env.data as PassportShare} /> : <SummaryView sum={env.data as VetSummary} />}
     </main></div>
   )

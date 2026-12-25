@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { authError, resetPassword, setGuest, signInEmail, signInGoogle, signUpEmail, useCloud } from '../cloud'
+import paw from '../paw.svg'
 import '../styles/login.css'
 
 export const GoogleLogo = () => (
@@ -34,7 +35,7 @@ export default function LoginGate() {
   return (
     <div className="login-wrap">
       <main className="login-card" aria-labelledby="login-title">
-        <div className="login-mark" aria-hidden="true">🐾</div>
+        <img className="login-mark" src={paw} alt="" />
         <h1 id="login-title">毛語蒟蒻 <small>PetLingo</small></h1>
         <p className="login-sub">登入後，毛孩的紀錄會自動同步到你的帳號，手機、電腦都能看。</p>
 

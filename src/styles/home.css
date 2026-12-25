@@ -30,12 +30,7 @@
   mask-image: radial-gradient(62% 56% at 50% 48%, #0000 0%, #0006 55%, #000 100%);
 }
 .w-hero-in { position: relative; text-align: center; max-width: 620px; display: flex; flex-direction: column; align-items: center; }
-.w-mark {
-  inline-size: 68px; block-size: 68px; border-radius: 22px; display: grid; place-items: center; font-size: 36px;
-  background: linear-gradient(145deg, #f2a35f, var(--pri) 55%, #c56a26);
-  box-shadow: 0 1px 0 #fff8 inset, 0 12px 24px -10px #b0601caa;
-  margin-bottom: var(--s-5);
-}
+.w-mark { inline-size: 104px; block-size: 104px; margin-bottom: var(--s-4); }
 .w-hero h1 { font-size: var(--fs-3xl); line-height: 1.12; letter-spacing: 0.02em; margin: 0 0 var(--s-3); display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4px 14px; }
 .w-name { font-weight: 800; }
 .w-en { font-size: 0.42em; font-weight: 600; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
@@ -82,7 +77,7 @@
 
 @media (max-width: 719.98px) {
   .w-hero { min-height: 0; border-radius: var(--radius); padding: 44px 18px 32px; }
-  .w-mark { inline-size: 58px; block-size: 58px; font-size: 30px; border-radius: 18px; margin-bottom: var(--s-4); }
+  .w-mark { inline-size: 88px; block-size: 88px; margin-bottom: var(--s-3); }
   .w-lead { margin-bottom: var(--s-6); }
   .w-br { display: inline; }
   .w-cta { flex-direction: column; align-self: stretch; }
