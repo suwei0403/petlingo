@@ -294,7 +294,7 @@ $('snapBtn').onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 
-// ---- Arduino: text commands, see PetLingo_Uno_Shield.ino ----
+// ---- Arduino: text commands, see petlingo_uno.ino ----
 let uno = null;
 function unoReady(on) { document.querySelectorAll('.color').forEach(b => { b.disabled = !on; if (!on) b.setAttribute('aria-pressed', 'false'); }); $('testBtn').disabled = $('common').disabled = !on;
   document.querySelectorAll('.need').forEach(b => { b.disabled = !on; });
@@ -330,13 +330,13 @@ async function toggleUno() {
     try {
       if (!known) await link.send('?\n');
       const l = await link.line(known ? 3600000 : 1500);
-      if (!known && l.includes('PETLINGO-RGB')) { why = 'Arduino 上是舊的燈光程式，請上傳 PetLingo_Uno_Shield.ino'; break; }
+      if (!known && l.includes('PETLINGO-RGB')) { why = 'Arduino 上是舊的燈光程式，請上傳 petlingo_uno.ino'; break; }
       if (!known && l.includes('PETLINGO-UNO')) { known = true; status('unoStatus', '已連接'); unoReady(true); }
       onLine(l);
     } catch (e) {
       if (uno !== link) break;
       if (link.closed) { why = 'Arduino 已中斷連線，請檢查 USB 線'; break; }
-      if (!known && ++tries >= 4) { why = 'Arduino 沒有回應，請先上傳 PetLingo_Uno_Shield.ino'; break; }
+      if (!known && ++tries >= 4) { why = 'Arduino 沒有回應，請先上傳 petlingo_uno.ino'; break; }
     }
   }
   const failed = uno === link; if (failed) { uno = null; await link.close(); }
