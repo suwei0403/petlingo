@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PetLingo 統一測試</title>
+<style>
+  :root { --bg:#f6f4ef; --card:#fff; --ink:#26302b; --muted:#66716b; --line:#dcd8ce; --accent:#2f6b4f; --bad:#a8382c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#171c19; --card:#212824; --ink:#edf1ee; --muted:#a3aea8; --line:#39433d; --accent:#7cc4a0; --bad:#f0988c; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 "Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif; }
+  main { max-width:1040px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:1.5rem; margin:0 0 16px; }
+  h2 { font-size:1.1rem; margin:0 0 8px; }
+  .grid { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:16px; align-items:start; }
+  @media (max-width:760px) { .grid { grid-template-columns:minmax(0,1fr); } }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .view { background:#0d100e; border-radius:8px; aspect-ratio:4/3; display:grid; place-items:center; color:#c4cdc8; overflow:hidden; text-align:center; }
+  .view img { width:100%; height:100%; object-fit:contain; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  button { font:inherit; min-height:44px; padding:6px 14px; border-radius:8px; border:1px solid var(--line); background:transparent; color:inherit; cursor:pointer; }
+  button.main { background:var(--accent); border-color:var(--accent); color:var(--bg); font-weight:600; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button:focus-visible, select:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  .color[aria-pressed="true"] { border-color:var(--ink); box-shadow:inset 0 0 0 1px var(--ink); }
+  .dot { display:inline-block; width:14px; height:14px; border-radius:50%; border:1px solid var(--muted); margin-right:6px; vertical-align:-2px; }
+  .status { color:var(--muted); margin:8px 0 0; min-height:1.6em; }
+  .status.bad, #warn { color:var(--bad); }
+  select { font:inherit; min-height:44px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:inherit; padding:4px 8px; }
+  label { display:block; margin-top:16px; }
+  .col { display:grid; gap:16px; }
+  .num { font-size:1.8rem; font-weight:700; line-height:1.3; font-variant-numeric:tabular-nums; }
+  .cap { color:var(--muted); }
+  input { font:inherit; width:7em; min-height:44px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:inherit; padding:4px 8px; }
+  #results { list-style:none; margin:12px 0 0; padding:0; }
+  #results li { padding:8px 0; border-top:1px solid var(--line); }
+  #results b { display:inline-block; min-width:6em; }
+  .ok { color:var(--accent); font-weight:600; } .no { color:var(--bad); font-weight:600; } .see { font-weight:600; } .skip { color:var(--muted); font-weight:600; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>PetLingo 統一測試</h1>
+  <p id="warn" hidden>這個瀏覽器不能連接 Arduino。請用電腦版 Chrome 或 Edge 開啟這個檔案。</p>
+  <div class="grid">
+    <div class="col">
+    <section>
+      <h2>鏡頭（Wi-Fi）</h2>
+      <div class="view"><img id="img" alt="鏡頭即時畫面" hidden><span id="empty">正在準備…</span></div>
+      <p class="status" id="camStatus" role="status">尚未連接</p>
+      <div class="row">
+        <button class="main" id="camBtn">自動連接鏡頭</button>
+        <button id="snapBtn" disabled>儲存這張畫面</button>
+      </div>
+      <details style="margin-top:12px"><summary>自己輸入位址（通常不需要）</summary>
+        <div class="row"><input id="camIp" type="text" inputmode="decimal" placeholder="鏡頭位址" aria-label="鏡頭位址" style="width:11em"><button id="ipBtn">用這個位址連接</button></div>
+      </details>
+      <details style="margin-top:12px"><summary>更換鏡頭的 Wi-Fi（用藍牙）</summary>
+        <p class="status">換地方時用，例如會場的手機熱點。把鏡頭放在電腦旁邊，輸入新的 Wi-Fi，不用重新上傳程式。鏡頭還連著原本的 Wi-Fi 時不能更換。</p>
+        <div class="row"><input id="wifiName" type="text" maxlength="32" placeholder="Wi-Fi 名稱" aria-label="Wi-Fi 名稱" autocomplete="off" style="width:11em"><input id="wifiPass" type="password" maxlength="63" placeholder="Wi-Fi 密碼" aria-label="Wi-Fi 密碼" autocomplete="off" style="width:11em"><button id="wifiBtn">設定</button></div>
+        <p class="status" id="wifiStatus" role="status"></p>
+      </details>
+    </section>
+    <section>
+      <h2>全部測試</h2>
+      <p class="status">先連接 Arduino 和鏡頭，再按下面的按鈕。測試約需 12 秒。</p>
+      <div class="row"><button class="main" id="allBtn">開始全部測試</button></div>
+      <ul id="results" aria-live="polite"></ul>
+    </section>
+    </div>
+    <div class="col">
+    <section>
+      <h2>Arduino</h2>
+      <p class="status" id="unoStatus" role="status">尚未連接</p>
+      <div class="row"><button class="main" id="unoBtn">連接 Arduino</button></div>
+    </section>
+    <section>
+      <h2>感測器</h2>
+      <p class="cap" style="margin:0">重量（秤）</p><p class="num" id="weight" style="margin:0">--</p>
+      <p class="status" id="oledStatus">OLED：--</p>
+      <div class="row">
+        <button class="need" id="zeroBtn" disabled>歸零</button>
+        <input class="need" id="known" type="number" min="1" step="1" placeholder="公克" aria-label="已知重量，公克" disabled>
+        <button class="need" id="calBtn" disabled>校正</button>
+      </div>
+      <p class="status" id="scaleStatus" role="status">校正方法：清空秤盤按「歸零」，放上已知重量的東西，輸入公克數，再按「校正」。</p>
+    </section>
+    <section>
+      <h2>RGB 燈</h2>
+      <div class="row" id="colors"></div>
+      <div class="row"><button id="testBtn" disabled>執行燈光測試</button></div>
+      <p class="status" id="testStatus" role="status"></p>
+      <label>共用腳接到
+        <select id="common" disabled>
+          <option value="C">GND（共陰極）</option>
+          <option value="A">5V（共陽極）</option>
+        </select>
+      </label>
+      <p class="status">選了顏色卻顯示相反的燈，就換另一個選項。</p>
+    </section>
+    </div>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const COLORS = [['紅','1 0 0','#e0352b'],['綠','0 1 0','#1fae4b'],['藍','0 0 1','#2b62e0'],['黃','1 1 0','#ecc91c'],
+                ['青','0 1 1','#1fc4c9'],['紫','1 0 1','#b83bd0'],['白','1 1 1','#ffffff'],['關燈','0 0 0','transparent']];
+const STEP_NAMES = { RED:'紅', GREEN:'綠', BLUE:'藍', WHITE:'白', OFF:'關燈' };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// One serial port with a receive buffer, so reads can time out without losing data.
+class Link {
+  constructor(port, baud) { this.port = port; this.baud = baud; this.buf = new Uint8Array(0); this.wake = () => {}; this.closed = false; }
+  async open() {
+    await this.port.open({ baudRate: this.baud, bufferSize: 65536 });
+    this.writer = this.port.writable.getWriter();
+    this.pump();
+  }
+  async pump() {
+    try {
+      while (this.port.readable && !this.closed) {
+        this.reader = this.port.readable.getReader();
+        try {
+          for (;;) {
+            const { value, done } = await this.reader.read();
+            if (done) break;
+            const next = new Uint8Array(this.buf.length + value.length);
+            next.set(this.buf); next.set(value, this.buf.length);
+            this.buf = next; this.wake();
+          }
+        } finally { this.reader.releaseLock(); }
+      }
+    } catch (e) { /* unplugged: reported through closed */ }
+    this.closed = true; this.wake();
+  }
+  async until(ready, ms) {
+    const end = Date.now() + ms;
+    for (;;) {
+      const r = ready(); if (r !== null) return r;
+      if (this.closed) throw new Error('closed');
+      const left = end - Date.now(); if (left <= 0) throw new Error('timeout');
+      await new Promise(res => { const t = setTimeout(res, left); this.wake = () => { clearTimeout(t); res(); }; });
+    }
+  }
+  take(n) { const out = this.buf.slice(0, n); this.buf = this.buf.slice(n); return out; }
+  line(ms) {
+    return this.until(() => { const i = this.buf.indexOf(10); return i < 0 ? null : new TextDecoder().decode(this.take(i + 1)).trim(); }, ms);
+  }
+  bytes(n, ms) { return this.until(() => this.buf.length < n ? null : this.take(n), ms); }
+  send(text) { return this.writer.write(new TextEncoder().encode(text)); }
+  async close() {
+    this.closed = true;
+    try { await this.reader.cancel(); } catch (e) {}
+    try { this.writer.releaseLock(); } catch (e) {}
+    try { await this.port.close(); } catch (e) {}
+  }
+}
+
+function status(id, text, bad) { $(id).textContent = text; $(id).classList.toggle('bad', !!bad); }
+function openError(e) {
+  return e.name === 'NetworkError' || e.name === 'InvalidStateError'
+    ? '無法開啟連接埠。請先關閉 Arduino IDE 的序列埠監控視窗或其他使用中的分頁，再試一次。' : '連線失敗：' + e.message;
+}
+async function pick(...vendors) {
+  const known = (await navigator.serial.getPorts()).find(p => vendors.includes(p.getInfo().usbVendorId));
+  return known || navigator.serial.requestPort({ filters: vendors.map(v => ({ usbVendorId: v })) });
+}
+
+// ---- Camera, AMB82-MINI over Wi-Fi: http://<address>/stream sends JPEG pictures one after another ----
+let cam = null, blob = null, url = null, frames = 0, camWanted = false, camStopped = false;
+const HEAD_END = [13, 10, 13, 10];
+function findHeadEnd(b) { for (let i = b.indexOf(13); i >= 0 && i + 3 < b.length; i = b.indexOf(13, i + 1)) if (HEAD_END.every((c, k) => b[i + k] === c)) return i; return -1; }
+const IP = /^\d{1,3}(\.\d{1,3}){3}$/;
+
+// Finding the camera: 1. the last address, 2. Bluetooth, 3. every address of the same network.
+const LAST_KNOWN = '192.168.1.50', BLE_SERVICE = '7a1c0001-5e2d-4b6f-9c3a-8f0e5d2b7a10', BLE_ADDRESS = '7a1c0002-5e2d-4b6f-9c3a-8f0e5d2b7a10', BLE_NETWORK = '7a1c0003-5e2d-4b6f-9c3a-8f0e5d2b7a10';
+let bleDevice = null, finding = false;
+const lastIp = () => localStorage.getItem('petlingo-cam-ip') || LAST_KNOWN;
+async function isCamera(ip, ms) {
+  try { return (await (await fetch('http://' + ip + '/', { signal: AbortSignal.timeout(ms), cache: 'no-store' })).text()).includes('PETLINGO-CAM'); } catch (e) { return false; }
+}
+async function askBluetooth() {            // the first time, the browser shows a list to pick PetLingo-CAM from
+  if (!bleDevice) {
+    status('camStatus', '請在瀏覽器跳出的清單選「PetLingo-CAM」，再按「配對」。');
+    bleDevice = await navigator.bluetooth.requestDevice({ filters: [{ name: 'PetLingo-CAM' }], optionalServices: [BLE_SERVICE] });
+  }
+  try {
+    for (let tries = 1; ; tries++) {
+      status('camStatus', '藍牙連線中…');
+      try {
+        const c = await (await (await bleDevice.gatt.connect()).getPrimaryService(BLE_SERVICE)).getCharacteristic(BLE_ADDRESS);
+        for (const end = Date.now() + 120000; Date.now() < end; await sleep(1500)) {
+          const ip = new TextDecoder().decode(await c.readValue()).split(' ')[0];
+          if (IP.test(ip)) return ip;
+          status('camStatus', '藍牙已找到鏡頭，等它連上 Wi-Fi…');
+        }
+        return null;
+      } catch (e) { if (tries >= 3) throw e; await sleep(1000); }
+    }
+  } finally { bleDevice.gatt.disconnect(); }   // leaves the radio to the video
+}
+async function setWifi() {
+  const name = $('wifiName').value, pass = $('wifiPass').value, enc = new TextEncoder(), dec = new TextDecoder();   // a name may start with a space
+  if (!name || enc.encode(name).length > 32) { status('wifiStatus', '請輸入 Wi-Fi 名稱，大小寫和空格都要一樣。', true); return; }
+  if (pass && pass.length < 8) { status('wifiStatus', 'Wi-Fi 密碼至少 8 個字。', true); return; }
+  $('wifiBtn').disabled = true;
+  try {
+    status('wifiStatus', '請選「PetLingo-CAM」，正在用藍牙連線…');
+    bleDevice = bleDevice || await navigator.bluetooth.requestDevice({ filters: [{ name: 'PetLingo-CAM' }], optionalServices: [BLE_SERVICE] });
+    const s = await (await bleDevice.gatt.connect()).getPrimaryService(BLE_SERVICE), address = await s.getCharacteristic(BLE_ADDRESS), net = await s.getCharacteristic(BLE_NETWORK);
+    const read = async () => dec.decode(await address.readValue()).split(' ')[0];
+    if (IP.test(await read())) { status('wifiStatus', '鏡頭還連著原本的 Wi-Fi，不用更換。真的要換，請先關掉原本的 Wi-Fi 或熱點。', true); return; }
+    for (const part of ['S' + name, 'P' + pass, 'G']) await net.writeValueWithResponse(enc.encode(part));
+    $('wifiPass').value = ''; status('wifiStatus', '已送出，等鏡頭連上，最多約 1 分鐘…');
+    for (const end = Date.now() + 90000; Date.now() < end; await sleep(2000)) {
+      const ip = await read(); if (!IP.test(ip)) continue;
+      status('wifiStatus', '完成，鏡頭已連上新的 Wi-Fi。電腦也要連同一個 Wi-Fi 才看得到畫面。'); if (!cam) { camStopped = false; startCam(ip); } return;
+    }
+    status('wifiStatus', '鏡頭連不上這個 Wi-Fi。請檢查名稱、密碼，並確認是 2.4 GHz 或 5 GHz 且訊號夠強。', true);
+  } catch (e) { status('wifiStatus', e.name === 'NotFoundError' ? '沒有選擇鏡頭。' : '藍牙沒有連上，請把鏡頭靠近電腦再試一次。', true); }
+  finally { $('wifiBtn').disabled = false; if (bleDevice) bleDevice.gatt.disconnect(); }
+}
+async function searchNetwork() {
+  status('camStatus', '正在同一個 Wi-Fi 裡尋找鏡頭…');
+  const base = lastIp().replace(/\d+$/, ''), todo = Array.from({ length: 254 }, (_, i) => base + (i + 1)); let found = null;
+  await Promise.all(Array.from({ length: 32 }, async () => { while (!found && todo.length) { const ip = todo.shift(); if (await isCamera(ip, 2000)) found = ip; } }));
+  return found;
+}
+async function findCamera(clicked) {
+  if (finding || cam) return;
+  finding = true; camStopped = false; $('camBtn').disabled = true; status('camStatus', '正在尋找鏡頭…');
+  let ip = await isCamera(lastIp(), 2500) ? lastIp() : null, note = '';
+  if (!ip && clicked && navigator.bluetooth) {
+    try { ip = await askBluetooth(); if (!ip) note = '鏡頭有開機，但連不上 Wi-Fi。請確認手機熱點有開。'; }
+    catch (e) { note = e.name === 'NotFoundError' ? '沒有選擇鏡頭。' : '藍牙沒有連上，請把鏡頭靠近電腦。'; }
+  }
+  if (!ip && !cam) ip = await searchNetwork();
+  finding = false; $('camBtn').disabled = false;
+  if (!ip) { $('empty').textContent = '還沒有畫面'; status('camStatus', (note || '還沒找到鏡頭。') + ' 請按「自動連接鏡頭」用藍牙尋找。', true); return; }
+  startCam(ip);
+}
+async function toggleCam() {
+  if (cam) { camWanted = false; camStopped = true; cam.abort(); return; }
+  findCamera(true);
+}
+async function startCam(ip) {
+  if (cam) return;
+  $('camIp').value = ip; camWanted = true; let misses = 0;
+  while (camWanted) {                      // reconnects by itself until the user stops it
+    const ctl = cam = new AbortController(); let timer, why = '連線中斷';
+    const alive = () => { clearTimeout(timer); timer = setTimeout(() => { why = '鏡頭沒有回應'; ctl.abort(); }, 6000); };
+    $('camBtn').textContent = '停止串流'; status('camStatus', '連線中…');
+    try {
+      alive();
+      const reader = (await fetch('http://' + $('camIp').value.trim() + '/stream', { signal: ctl.signal, cache: 'no-store' })).body.getReader();
+      localStorage.setItem('petlingo-cam-ip', $('camIp').value.trim());
+      let buf = new Uint8Array(0), need = -1, count = 0, since = performance.now();
+      misses = 0;
+      for (;;) {
+        const { value, done } = await reader.read(); if (done) break;
+        const next = new Uint8Array(buf.length + value.length); next.set(buf); next.set(value, buf.length); buf = next;
+        for (;;) {
+          if (need < 0) {
+            const i = findHeadEnd(buf); if (i < 0) break;
+            const m = /Content-Length: (\d+)/i.exec(new TextDecoder().decode(buf.subarray(0, i)));
+            if (!m) throw new Error('bad header');
+            need = +m[1]; buf = buf.slice(i + 4);
+          }
+          if (buf.length < need) break;
+          const data = buf.slice(0, need); buf = buf.slice(need); need = -1;
+          blob = new Blob([data], { type: 'image/jpeg' });
+          const old = url; url = URL.createObjectURL(blob);
+          $('img').src = url; if (old) setTimeout(() => URL.revokeObjectURL(old), 1000);
+          $('img').hidden = false; $('empty').hidden = true; $('snapBtn').disabled = false;
+          frames++; count++; alive();
+          const t = performance.now();
+          if (t - since > 1000) { status('camStatus', '即時串流中，每秒 ' + (count * 1000 / (t - since)).toFixed(1) + ' 張'); count = 0; since = t; }
+        }
+      }
+    } catch (e) { if (e.name === 'TypeError') why = '連不到鏡頭'; }
+    clearTimeout(timer); ctl.abort();
+    if (camWanted) { status('camStatus', why + '，2 秒後重試。請確認電腦和鏡頭連同一個 Wi-Fi。', true); for (let i = 0; i < 20 && camWanted; i++) await sleep(100);
+      if (camWanted && ++misses % 3 === 0) {   // the address may have changed
+        let next = null; try { if (bleDevice) next = await askBluetooth(); } catch (e) {}
+        next = next || await searchNetwork(); if (next) $('camIp').value = next;
+      } }
+  }
+  cam = null; $('camBtn').textContent = '自動連接鏡頭'; status('camStatus', '已停止');
+}
+$('snapBtn').onclick = () => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'petlingo-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.jpg'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+// ---- Arduino: text commands, see PetLingo_Uno_Shield.ino ----
+let uno = null;
+function unoReady(on) { document.querySelectorAll('.color').forEach(b => { b.disabled = !on; if (!on) b.setAttribute('aria-pressed', 'false'); }); $('testBtn').disabled = $('common').disabled = !on;
+  document.querySelectorAll('.need').forEach(b => { b.disabled = !on; });
+  if (!on) { reading = null; $('weight').textContent = '--'; $('oledStatus').textContent = 'OLED：--'; } }
+let reading = null, ident = 0, ledDone = 0, history = [];
+function onReading(w, r, o) {
+  reading = { w, r, o }; history.push(reading); if (history.length > 200) history.shift();
+  $('weight').textContent = w === 'x' ? '沒有回應' : w === 'raw' ? r : w + ' g';
+  $('oledStatus').textContent = 'OLED：' + (o === 'x' ? '沒有回應' : '已偵測到（0x' + o + '）') + (w === 'raw' ? '。重量是原始數值，還沒校正。' : '');
+}
+function onLine(l) {
+  let m;
+  if ((m = /^S (?:d=\S+ )?w=(\S+) r=(\S+) o=(\S+)$/.exec(l))) { onReading(m[1], m[2], m[3]); return; }
+  if (l === 'OK Z') { status('scaleStatus', '已歸零。接著放上已知重量的東西。'); return; }
+  if (l === 'ERR Z') { status('scaleStatus', '歸零失敗，秤沒有回應。', true); return; }
+  if (/^OK K /.test(l)) { status('scaleStatus', '校正完成，重量已改用公克顯示。'); return; }
+  if (/^ERR K/.test(l)) { status('scaleStatus', '校正失敗。請先歸零，再放上東西並輸入公克數。', true); return; }
+  if ((m = /common=(cathode|anode)/.exec(l))) { ident++; $('common').value = m[1] === 'anode' ? 'A' : 'C'; }
+  else if ((m = /^OK C (\d \d \d)$/.exec(l))) mark(m[1]);
+  else if (l === 'TEST DONE') { ledDone++; $('testBtn').disabled = false; $('testStatus').textContent = '測試完成。如果顏色與順序（紅、綠、藍、白、關）不同，請檢查接線。'; }
+  else if ((m = /^TEST (\w+)$/.exec(l))) { $('testStatus').textContent = '現在應該是：' + STEP_NAMES[m[1]]; mark(''); }
+}
+function mark(rgb) { document.querySelectorAll('.color').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.rgb === rgb))); }
+async function toggleUno() {
+  if (uno) { const u = uno; uno = null; await u.close(); return; }
+  let link;
+  try { link = new Link(await pick(0x2341), 115200); } catch (e) { if (e.name !== 'NotFoundError') status('unoStatus', openError(e), true); return; }
+  try { await link.open(); } catch (e) { status('unoStatus', openError(e), true); return; }
+  uno = link; $('unoBtn').textContent = '中斷連接'; status('unoStatus', '等待 Arduino 啟動…');
+  let known = false, tries = 0, why = '已中斷';
+  await sleep(2000);                       // an Uno restarts when its port opens
+  while (uno === link) {
+    try {
+      if (!known) await link.send('?\n');
+      const l = await link.line(known ? 3600000 : 1500);
+      if (!known && l.includes('PETLINGO-RGB')) { why = 'Arduino 上是舊的燈光程式，請上傳 PetLingo_Uno_Shield.ino'; break; }
+      if (!known && l.includes('PETLINGO-UNO')) { known = true; status('unoStatus', '已連接'); unoReady(true); }
+      onLine(l);
+    } catch (e) {
+      if (uno !== link) break;
+      if (link.closed) { why = 'Arduino 已中斷連線，請檢查 USB 線'; break; }
+      if (!known && ++tries >= 4) { why = 'Arduino 沒有回應，請先上傳 PetLingo_Uno_Shield.ino'; break; }
+    }
+  }
+  const failed = uno === link; if (failed) { uno = null; await link.close(); }
+  unoReady(false); $('testStatus').textContent = '';
+  $('unoBtn').textContent = '連接 Arduino'; status('unoStatus', why, failed);
+}
+for (const [name, rgb, css] of COLORS) {
+  const b = document.createElement('button'), d = document.createElement('span');
+  b.className = 'color'; b.dataset.rgb = rgb; b.disabled = true; b.setAttribute('aria-pressed', 'false');
+  d.className = 'dot'; d.style.background = css; b.append(d, name);
+  b.onclick = () => { $('testStatus').textContent = ''; $('testBtn').disabled = false; uno.send('C ' + rgb + '\n'); };
+  $('colors').append(b);
+}
+$('testBtn').onclick = () => { $('testBtn').disabled = true; uno.send('T\n'); };
+$('common').onchange = e => uno.send('M ' + e.target.value + '\n');
+
+$('zeroBtn').onclick = () => { status('scaleStatus', '歸零中，請不要碰秤…'); uno.send('Z\n'); };
+$('calBtn').onclick = () => {
+  const g = Math.round(+$('known').value);
+  if (!(g > 0)) { status('scaleStatus', '請先輸入東西的重量（公克）。', true); return; }
+  status('scaleStatus', '校正中，請不要碰秤…'); uno.send('K ' + g + '\n');
+};
+
+// ---- Test everything and list what works ----
+function result(name, kind, text) {
+  const li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('span');
+  b.textContent = name; s.className = kind; s.textContent = { ok: '正常', no: '有問題', see: '請確認', skip: '略過' }[kind] + '：';
+  li.append(b, s, text); $('results').append(li);
+}
+async function waitFor(check, ms) { const end = Date.now() + ms; while (Date.now() < end) { if (check()) return true; await sleep(50); } return false; }
+async function testAll() {
+  $('results').textContent = ''; $('allBtn').disabled = true; $('allBtn').textContent = '測試中…';
+  try {
+    if (!cam) result('鏡頭', 'no', '還沒連接，請按「自動連接鏡頭」。');
+    else {
+      const from = frames; await sleep(3000); const n = frames - from;
+      if (n > 0) result('鏡頭', 'ok', '即時串流每秒 ' + (n / 3).toFixed(1) + ' 張。'); else result('鏡頭', 'no', '3 秒內沒有收到畫面，請確認鏡頭有供電，而且和電腦連同一個 Wi-Fi。');
+    }
+    if (!uno || !reading) { result('Arduino', 'no', '還沒連接，所以 OLED、秤和 RGB 燈都沒有測。'); return; }
+    const id = ident; await uno.send('P\n');
+    if (!await waitFor(() => ident > id, 8000)) { result('Arduino', 'no', '沒有回應，請重新連接。'); return; }
+    result('Arduino', 'ok', '有回應。');
+    history = []; await sleep(2500);
+    const last = history[history.length - 1];
+    if (!last) { result('感測器', 'no', '沒有收到資料。'); return; }
+    if (last.o === 'x') result('OLED', 'no', '沒有回應，請檢查 IIO 接頭的 SDA 和 SCL。'); else result('OLED', 'see', '有回應，請看螢幕上有沒有字。');
+    if (last.r === 'x') result('秤', 'no', '沒有回應，請檢查 HX711 的 VCC、GND、DT（8）、SCK（9）。');
+    else if (Math.abs(+last.r) >= 8388600) result('秤', 'no', 'HX711 有回應，但數值超出範圍，請檢查秤重片的 4 條線。');
+    else if (last.w === 'raw') result('秤', 'see', '有讀數（' + last.r + '），還沒校正。壓一下秤盤，數字應該會變。');
+    else result('秤', 'ok', last.w + ' g。');
+    const led = ledDone; await uno.send('T\n');
+    if (await waitFor(() => ledDone > led, 8000)) result('RGB 燈', 'see', '剛才應該依序亮紅、綠、藍、白，然後關掉。');
+    else result('RGB 燈', 'no', '燈光測試沒有跑完。');
+  } catch (e) { result('測試', 'no', '中途斷線，請重新連接後再測。'); }
+  finally { $('allBtn').disabled = false; $('allBtn').textContent = '開始全部測試'; }
+}
+$('allBtn').onclick = testAll;
+
+$('camIp').value = lastIp();
+$('wifiBtn').onclick = setWifi; if (!navigator.bluetooth) $('wifiBtn').disabled = true;
+$('ipBtn').onclick = () => { const ip = $('camIp').value.trim(); if (!IP.test(ip)) status('camStatus', '位址的格式像 192.168.1.50。', true); else if (!cam) { camStopped = false; startCam(ip); } };
+findCamera(false);
+$('camBtn').onclick = toggleCam; $('unoBtn').onclick = toggleUno;
+if (!('serial' in navigator)) { $('warn').hidden = false; $('unoBtn').disabled = true; }
+</script>
+</body>
+</html>

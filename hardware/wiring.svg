@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 620" font-family="'Noto Sans TC','Noto Sans CJK TC','Microsoft JhengHei',sans-serif" font-size="17">
+<rect width="1000" height="620" fill="#fff"/>
+<text x="500" y="42" text-anchor="middle" font-size="26" font-weight="700">PetLingo 接線圖：RGB 燈、秤（HX711）、OLED</text>
+<g stroke-width="2">
+<rect x="60" y="80" width="330" height="450" rx="12" fill="#e3eefb" stroke="#1f5fa8"/>
+<rect x="640" y="80" width="300" height="140" rx="12" fill="#fdeee0" stroke="#c4570c"/>
+<rect x="640" y="240" width="300" height="140" rx="12" fill="#efe6f8" stroke="#6a2fa0"/>
+<rect x="640" y="400" width="300" height="130" rx="12" fill="#e6f4e8" stroke="#2c7a3a"/>
+</g>
+<g font-weight="700" font-size="19"><text x="80" y="108">Uno＋感測器擴充板</text><text x="780" y="108">RGB 燈</text><text x="780" y="268">HX711 放大板</text><text x="780" y="428">OLED SSD1306</text></g>
+<g fill="none" stroke-width="4">
+<path d="M390 135H640" stroke="#1fa04b"/><path d="M390 160H640" stroke="#d8342a"/><path d="M390 185H640" stroke="#2b62e0"/><path d="M390 208H640" stroke="#222"/>
+<path d="M390 295H640" stroke="#d8342a"/><path d="M390 318H640" stroke="#222"/><path d="M390 341H640" stroke="#2b8fe0"/><path d="M390 364H640" stroke="#d9a400"/>
+<path d="M390 451H640" stroke="#8a2fb0"/><path d="M390 474H640" stroke="#2b8fe0"/><path d="M390 497H640" stroke="#222"/><path d="M390 518H640" stroke="#d8342a"/>
+</g>
+<g text-anchor="end">
+<text x="380" y="141">D2 的 S</text><text x="380" y="166">D3 的 S</text><text x="380" y="191">D4 的 S</text><text x="380" y="214">G（共陰）或 V（共陽）</text>
+<text x="380" y="301">D8 的 V</text><text x="380" y="324">D8 的 G</text><text x="380" y="347">D8 的 S</text><text x="380" y="370">D9 的 S</text>
+<text x="380" y="457">IIO 接頭 SCL（A5）</text><text x="380" y="480">IIO 接頭 SDA（A4）</text><text x="380" y="503">IIO 接頭 −</text><text x="380" y="524">IIO 接頭 ＋</text>
+</g>
+<g>
+<text x="652" y="141">綠</text><text x="652" y="166">紅</text><text x="652" y="191">藍</text><text x="652" y="214">共用腳</text>
+<text x="652" y="301">VCC</text><text x="652" y="324">GND</text><text x="652" y="347">DT</text><text x="652" y="370">SCK</text>
+<text x="652" y="457">SCL</text><text x="652" y="480">SDA</text><text x="652" y="503">GND</text><text x="652" y="524">VCC</text>
+</g>
+<text x="500" y="566" text-anchor="middle">秤重片的 4 條線接 HX711 的 E+、E−、A−、A+，照板子上的字接。</text>
+<text x="500" y="594" text-anchor="middle" fill="#a8382c">D0、D1 給 USB 用，不要接東西。拔插任何線之前先拔掉 USB。</text>
+</svg>
