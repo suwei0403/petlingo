@@ -1,9 +1,31 @@
 rules_version = '2';
-// 雲端同步：users/{uid}/items/* 只有登入的本人能讀寫，其他一律拒絕。
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+    // Preserve the currently deployed legacy document contract.
+    match /users/{uid}/petlingo/current {
+      function owner() { return request.auth != null && request.auth.uid == uid; }
+      allow get, delete: if owner();
+      allow create, update: if owner()
+        && request.resource.data.keys().hasOnly(['payload', 'updatedAt'])
+        && request.resource.data.payload is string
+        && request.resource.data.payload.size() <= 750000
+        && request.resource.data.updatedAt == request.time;
+    }
+    // The current client listens to items and writes values or tombstones.
+    match /users/{uid}/items/{item} {
+      function owner() { return request.auth != null && request.auth.uid == uid; }
+      allow read: if owner();
+      allow create, update: if owner()
+        && request.resource.data.keys().hasOnly(['j', 'del', 't', 'by'])
+        && request.resource.data.keys().hasAll(['t', 'by'])
+        && request.resource.data.t == request.time
+        && request.resource.data.by is string
+        && ((request.resource.data.keys().hasAll(['j'])
+             && !request.resource.data.keys().hasAny(['del'])
+             && request.resource.data.j is string)
+          || (request.resource.data.keys().hasAll(['del'])
+             && !request.resource.data.keys().hasAny(['j'])
+             && request.resource.data.del == true));
     }
   }
 }

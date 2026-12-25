@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --port 5191",
     "build": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && vite build",
-    "preview": "vite preview --port 5191"
+    "preview": "vite preview --port 5191",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-petlingo --config firebase.test.json \"node --test tests/firestore.rules.test.mjs\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.19.0",
@@ -20,10 +21,12 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "firebase-tools": "^16.0.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "wrangler": "^4.173.1"

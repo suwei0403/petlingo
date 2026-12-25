@@ -118,14 +118,14 @@ GitHub Pages 只能放靜態網頁，金鑰不能放進網頁，所以另外用 
 
 ## 登入與雲端同步（Firebase）
 
-網站仍放 GitHub Pages，Firebase 只負責登入（Authentication）和存資料（Firestore）。`src/firebaseConfig.ts` 的 `apiKey` 留空時不會出現登入畫面，其他功能照常（跟以前一樣只存在本機）。
+網站仍放 GitHub Pages，Firebase 只負責登入（Authentication）和存資料（Firestore）。未提供 Firebase Web 設定時不顯示登入畫面，其他功能照常。
 
 ### 第一次設定（在 https://console.firebase.google.com ，只做一次）
 1. 建立專案（Google Analytics 可以關掉）→ 首頁按「</>」新增**網頁應用程式**（不用勾 Firebase Hosting）。
-2. 把畫面上 `firebaseConfig` 的 `apiKey`、`authDomain`、`projectId`、`appId` 貼進 `src/firebaseConfig.ts`。這些值本來就會出現在網頁裡，不是密碼，可以放進 GitHub。
+2. 將 Web app 的 apiKey、authDomain、projectId、appId 填入本機 `.env`（參考 `.env.example`），建置時由 `VITE_FIREBASE_*` 提供。Web 設定會出現在前端；不要提交 `.env` 或服務帳戶私鑰，資料權限由 Firestore 規則保護。
 3. **Authentication** →「開始使用」→「登入方式」→ 啟用 **Google**（填支援電子郵件）和 **電子郵件/密碼**。
 4. **Authentication** →「設定」→「已授權網域」→ 新增 `suwei0403.github.io`（`localhost` 預設就有）。
-5. **Firestore Database** →「建立資料庫」→ 地區選 `asia-east1`（台灣）→ 正式版模式。建好後到「規則」分頁，把本專案的 `firestore.rules` 全部貼上並「發布」：只有登入的本人能讀寫自己的資料。
+5. Firestore Database：若已存在資料庫，保留原資料與既有規則。先比對並合併線上規則與本專案的 `firestore.rules`，測試後再確認發布；不要直接覆蓋不相同的規則。
 6. 雙擊 `更新網頁-Windows.bat` 更新網頁。
 
 ### 登入畫面
@@ -140,7 +140,10 @@ GitHub Pages 只能放靜態網頁，金鑰不能放進網頁，所以另外用 
 - 「選哪隻毛孩」、AI 通行碼、鏡頭節點名稱是每台裝置自己的，不同步。
 - 登出時可以選擇清除這台裝置上的資料（共用裝置用）。換另一個帳號登入時，若裝置上還有前一個帳號的資料，會先詢問。
 - 一筆資料上限 1 MiB（照片很多的單筆紀錄可能超過，會在設定頁提示）。免費方案（Spark）每天 2 萬次寫入、5 萬次讀取，一般使用夠用。
-- 本機測試：`npx firebase-tools emulators:start --only auth,firestore --project demo-petlingo`（需要 Java 25），再用 `VITE_FIREBASE_API_KEY=x VITE_FIREBASE_PROJECT_ID=demo-petlingo VITE_FIREBASE_EMULATOR=1 npm run dev`。
+- 本機測試：在一個終端執行 `npx firebase-tools emulators:start --only auth,firestore --project demo-petlingo --config firebase.test.json`（需要 Java 25）。
+- 另一終端執行 `VITE_FIREBASE_API_KEY=demo VITE_FIREBASE_AUTH_DOMAIN=demo-petlingo.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-petlingo VITE_FIREBASE_APP_ID=demo VITE_FIREBASE_EMULATOR=1 npm run dev -- --host localhost`，由 localhost 開啟；使用測試帳號與假資料，不連接正式 Firebase。
+- 規則測試：安裝依賴並使用 Java 25 後執行 `npm run test:rules`，只在 `demo-petlingo` 本機模擬器驗證，不會修改線上資料或發布規則。
+
 
 ## 分享給獸醫（健康護照、獸醫摘要）
 兩種方式，在「健康護照」和「獸醫摘要」頁都有：

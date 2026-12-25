@@ -6,3 +6,8 @@ dist
 raspberrypi/data/
 raspberrypi/web/
 __pycache__/
+
+# Firebase emulator logs
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
