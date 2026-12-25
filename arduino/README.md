@@ -99,3 +99,25 @@ ESP32-S3 主機（體重秤＋ToF）是另一支程式：`esp32/`，兩邊輸出
 ## 編譯檢查
 已用 arduino-cli（arduino:avr 1.8.6；HX711 0.7.5、U8g2 2.37.1、Servo 1.3.0）對 Uno 與 Nano 編譯通過，含單板與兩種拆板設定、DEMO 0／1：
 單板約用 20 KB Flash（63%）、1.1 KB RAM（53%）。**尚未接實體硬體測試**，腳位與校正值請依實際接線調整。
+
+## 擴充板版：`PetLingo_Uno_Shield/`（目前的原型）
+一塊 Uno 加擴充板，只有秤、RGB 燈和 OLED，**沒有超音波、伺服馬達和水位**。用 USB 接 Raspberry Pi，JSON 格式同上，另外多一種 `{"kind":"bowl","value":85}`（碗裡剩多少）。
+
+| 元件 | 接法 |
+|---|---|
+| RGB 燈 | 綠 D2、紅 D3、藍 D4 |
+| HX711 | DT D8、SCK D9 |
+| OLED SSD1306 | 擴充板的 IIO 接頭（位址 0x3C） |
+
+- RGB：綠＝正常、藍＝正在吃（重量在變）、紅＝秤沒反應、碗被拿起，或一分鐘沒收到 Pi 的訊息。
+- OLED：碗裡剩多少、今天吃多少、鏡頭位址。
+- 指令：`TARE`、`CAL <克數>`、`RESET`、`STATUS`、`C <紅> <綠> <藍>`、`CAM <位址|none>`（Pi 自動送）。
+- 沒有超音波，所以不會標「沒偵測到寵物靠近」；移碗和一次少太多仍會標成待確認。
+
+## 鏡頭：`amb82_camera/`（Realtek AMB82-MINI）
+1. 把 `wifi_secret.example.h` 複製成 `wifi_secret.h`，填入 Wi-Fi 名稱和密碼。`wifi_secret.h` 不會進 git。
+2. 一定要接外接天線。開發板套件用 Realtek AmebaPro2。
+3. 上傳：按住 UART DOWNLOAD，按一下 RESET，放開 UART DOWNLOAD；上傳完再按一下 RESET。
+
+網址：`/stream` 即時影像、`/photo.jpg` 一張照片、`/status` 狀態。藍燈亮＝已連上 Wi-Fi。
+換地方時，鏡頭離線後可以用藍牙寫入新的 Wi-Fi，不用重新上傳。這一步目前沒有配對或加密，請只在自己的場地使用。

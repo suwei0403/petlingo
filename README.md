@@ -184,6 +184,7 @@ GitHub Pages 只能放靜態網頁，金鑰不能放進網頁，所以另外用 
 - 完整協定說明在 `src/serial.ts` 開頭。
 
 ## Arduino＋Raspberry Pi 硬體原型
+- 目前的設計、進度和待辦：[`docs/petlingo-plan.md`](docs/petlingo-plan.md)。引腳、安裝步驟、測試程式：[`hardware/README.md`](hardware/README.md)。
 - `arduino/PetLingo_Uno/`：Arduino Uno／Nano 程式（碗下荷重元＋HX711、超音波、伺服馬達逗貓棒、水位感測器、OLED、LED）。接線表、函式庫、校正步驟見 [`arduino/README.md`](arduino/README.md)。`food`／`water`／`zone` 的格式和 ESP32 相同，也能直接插電腦用網頁讀；網頁不認得的 `level`／`event`／`status` 會略過。
 - `raspberrypi/petlingo_bridge.py`：Pi 只負責收集 Arduino 資料（存成每日 JSONL）並轉發（區域網路 HTTP API、可選 POST 到伺服器），不跑模型。一鍵安裝 `sh raspberrypi/install.sh` 後，手機開 `http://<Pi 的 IP>:8080/` 就是 App，「看見變化」頁的 🍓 Raspberry Pi 連線會自動讀 Pi 的資料。說明見 [`raspberrypi/README.md`](raspberrypi/README.md)。
 

@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { go } from '../App'
 import { baseline, checkDay, deviation, fmt, labelOf, LEVELS, logFor, pendingOf, POSE_KEYS, series, unitOf } from '../analysis'
 import { dayOf, hm, md, setState, today, uid, useStore, usePet, type Metric, type Reading } from '../store'
 import { LineChart, Section } from '../ui'
 import { setManual, sourcesOf, splitOf } from '../merge'
 import { connect, disconnect, modeName, SENSORS, sensorName, serialSupported, useSerial } from '../serial'
-import { blockedByHttps, connectPi, disconnectPi, normalizePiUrl, piCmd, savedPiUrl, servedByPi, usePi } from '../pi'
+import { blockedByHttps, connectPi, disconnectPi, normalizePiUrl, piCmd, piSettings, savedPiUrl, servedByPi, usePi } from '../pi'
 
 const KIND: Record<Metric, { name: string; unit: string; step: number; def: number }> = {
   weight: { name: '體重', unit: 'kg', step: 0.01, def: 4.2 },
@@ -205,6 +205,59 @@ function Sources() {
 
 const PI_CODE = 'https://github.com/suwei0403/petlingo/tree/main/raspberrypi'
 
+/** 鏡頭即時畫面。鏡頭斷線恢復（session 改變）或讀取失敗時重開；離開頁面就關掉，因為鏡頭最多 3 人同時看 */
+function PiCamera({ ip, session }: { ip: string; session: number }) {
+  const img = useRef<HTMLImageElement>(null)
+  const [retry, setRetry] = useState(0)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const el = img.current!
+    setFailed(false)
+    el.src = `http://${ip}/stream`
+    return () => el.removeAttribute('src')
+  }, [ip, session, retry])
+  useEffect(() => {
+    if (!failed) return
+    const t = setTimeout(() => setRetry((n) => n + 1), 5000)
+    return () => clearTimeout(t)
+  }, [failed])
+  return (
+    <>
+      <img ref={img} alt="鏡頭即時畫面" onError={() => setFailed(true)} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'contain', borderRadius: 8, display: failed ? 'none' : 'block' }} />
+      {failed && <p className="muted small">暫時看不到鏡頭畫面（最多 3 個裝置同時看），5 秒後重試。</p>}
+    </>
+  )
+}
+
+function PiFood() {
+  const p = usePi()
+  const [percent, setPercent] = useState(String(p.lowPercent))
+  const [full, setFull] = useState(p.full === null ? '' : String(p.full))
+  const [msg, setMsg] = useState('')
+  const save = async () => {
+    const pct = Number(percent), f = full.trim() ? Number(full) : null
+    if (!(pct >= 1 && pct <= 95) || (f !== null && !(f >= 1))) { setMsg('比例要在 1 到 95 之間，滿碗重量要大於 0'); return }
+    setMsg(await piSettings(pct, f))
+  }
+  useEffect(() => setPercent(String(p.lowPercent)), [p.lowPercent])
+  useEffect(() => setFull(p.full === null ? '' : String(p.full)), [p.full])
+  return (
+    <>
+      {p.bowl !== null && <p className={p.bowlLow ? 'flag' : ''}>🥣 碗裡剩 {Math.round(p.bowl)} g{p.bowlFull ? `（滿碗 ${Math.round(p.bowlFull)} g）` : ''}{p.bowlLow && '，快吃完了，該補飼料了'}</p>}
+      <details>
+        <summary className="small">食物提醒設定</summary>
+        <div className="row wrap">
+          <label className="small">剩滿碗的 <input type="number" min={1} max={95} value={percent} onChange={(e) => setPercent(e.target.value)} /> % 時提醒</label>
+          <label className="small">滿碗重量（g）<input type="number" min={1} placeholder="自動" value={full} onChange={(e) => setFull(e.target.value)} /></label>
+          <button className="btn ghost" onClick={save}>儲存</button>
+          {msg && <span className="muted small">{msg}</span>}
+        </div>
+        <p className="muted small">滿碗重量留空時，用秤量過最重的一次。</p>
+      </details>
+    </>
+  )
+}
+
 function PiPanel() {
   const p = usePi()
   const pet = usePet()!
@@ -228,6 +281,9 @@ function PiPanel() {
       {on && (p.level !== null || p.approaches > 0) && (
         <p className="small">{p.level !== null && <span className={p.low ? 'flag' : ''}>💧 水位 {Math.round(p.level)}%{p.low ? '（快沒水了）' : ''}</span>}{p.level !== null && p.approaches > 0 && '・'}{p.approaches > 0 && <span>靠近碗 {p.approaches} 次</span>}<span className="muted">（收到的量測紀錄在上方 USB 區）</span></p>
       )}
+      {on && p.camera && <PiCamera ip={p.camera} session={p.cameraSession} />}
+      {on && !p.camera && <p className="muted small">還沒找到鏡頭，Pi 會一直自動尋找。</p>}
+      {on && <PiFood />}
       {on && (
         <div className="row wrap">
           <button className="btn ghost" onClick={() => cmd('TEASE')}>🪶 逗貓棒</button>

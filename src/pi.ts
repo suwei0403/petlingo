@@ -7,8 +7,8 @@ import { useSyncExternalStore } from 'react'
 import { handleLine } from './serial'
 
 const KEY = 'petlingo.pi'
-interface PiStatus { state: 'idle' | 'connecting' | 'connected' | 'error'; message: string; count: number; boards: string[]; level: number | null; low: boolean; approaches: number }
-let status: PiStatus = { state: 'idle', message: '', count: 0, boards: [], level: null, low: false, approaches: 0 }
+interface PiStatus { state: 'idle' | 'connecting' | 'connected' | 'error'; message: string; count: number; boards: string[]; level: number | null; low: boolean; approaches: number; camera: string | null; cameraSession: number; bowl: number | null; bowlFull: number | null; bowlLow: boolean; lowPercent: number; full: number | null }
+let status: PiStatus = { state: 'idle', message: '', count: 0, boards: [], level: null, low: false, approaches: 0, camera: null, cameraSession: 0, bowl: null, bowlFull: null, bowlLow: false, lowPercent: 33, full: null }
 const ls = new Set<() => void>()
 const set = (p: Partial<PiStatus>) => { status = { ...status, ...p }; ls.forEach((l) => l()) }
 export const usePi = () => useSyncExternalStore((l) => { ls.add(l); return () => ls.delete(l) }, () => status)
@@ -40,13 +40,36 @@ async function getJson(url: string) {
   return r.json() as Promise<Record<string, unknown>>
 }
 
+const LAN_IP = /^(10|172|192)(\.\d{1,3}){3}$/
+const num = (v: unknown) => (typeof v === 'number' && isFinite(v) ? v : null)
+/** 目前狀態：鏡頭位址、碗裡剩多少、提醒設定（舊版主機程式沒有的欄位就留空） */
+async function refresh(my: number) {
+  try {
+    const [cam, today, cfg] = await Promise.all([getJson(base + '/api/camera'), getJson(base + '/api/today'), getJson(base + '/api/settings')])
+    if (my !== gen) return
+    const camera = cam.online && typeof cam.ip === 'string' && LAN_IP.test(cam.ip) ? cam.ip : null
+    set({ camera, cameraSession: num(cam.session) ?? 0, bowl: num(today.bowl), bowlFull: num(today.bowl_full), bowlLow: !!today.bowl_low, lowPercent: num(cfg.low_percent) ?? 33, full: num(cfg.full) })
+  } catch { /* 下一輪再試 */ }
+}
+
+/** 食物剩滿碗的百分之幾要提醒；full 是滿碗重量，null = 自動（看過最重的一次） */
+export async function piSettings(lowPercent: number, full: number | null) {
+  if (!base) return '還沒連上 Pi'
+  try {
+    const r = await fetch(base + '/api/settings', { method: 'POST', body: JSON.stringify({ low_percent: lowPercent, full }), signal: AbortSignal.timeout(5000) })
+    const j = await r.json() as { error?: string }
+    if (r.ok) await refresh(gen)
+    return r.ok ? '已儲存' : (j.error ?? `儲存失敗（HTTP ${r.status}）`)
+  } catch { return '儲存失敗：連不上 Pi' }
+}
+
 export async function connectPi(raw: string) {
   const url = normalizePiUrl(raw)
   if (!url) { set({ state: 'error', message: '請輸入 Pi 的 IP，例如 192.168.1.23' }); return }
   if (blockedByHttps(url)) { set({ state: 'error', message: '這個網站是 https，瀏覽器不讓它讀 http 的 Pi。請改開 Pi 提供的網頁：' + url + '/' }); return }
   disconnectPi(true)
   const my = ++gen
-  set({ state: 'connecting', message: '連線中…', count: 0, level: null, low: false, approaches: 0 })
+  set({ state: 'connecting', message: '連線中…', count: 0, level: null, low: false, approaches: 0, camera: null, bowl: null, bowlFull: null, bowlLow: false })
   try {
     const info = await getJson(url + '/api')
     if (info.name !== 'PetLingo bridge') throw new Error('不是 PetLingo 主機程式')
@@ -79,7 +102,7 @@ async function poll(my: number) {
         // Arduino 才有的水位／事件／狀態：只顯示在這一區，不進量測紀錄
         if (m.kind === 'level') { level = typeof m.percent === 'number' ? m.percent : null; low = !!m.low }
         else if (m.kind === 'event') { if (m.type === 'approach') approaches++ }
-        else if (m.kind !== 'status') handleLine(JSON.stringify(m))
+        else if (m.kind !== 'status' && m.kind !== 'camera' && m.kind !== 'bowl') handleLine(JSON.stringify(m))
       }
       if (items.length) set({ level, low, approaches })
       since = next
@@ -87,11 +110,12 @@ async function poll(my: number) {
       else if (status.state !== 'connected') set({ message: `已連上 ${base}` })
     }
     if (status.state !== 'connected') set({ state: 'connected' })
+    await refresh(my)
   } catch {
     if (my !== gen) return
     set({ state: 'error', message: '暫時讀不到 Pi，會自動重試…' })
   }
-  timer = setTimeout(() => poll(my), 2000)
+  if (my === gen) timer = setTimeout(() => poll(my), 2000)
 }
 
 export function disconnectPi(silent = false) {

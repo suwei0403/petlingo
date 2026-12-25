@@ -1,7 +1,7 @@
 # PetLingo Raspberry Pi 主機程式
 
 `petlingo_bridge.py`：Raspberry Pi 用 USB 接 Arduino（一塊或兩塊），**只收集與轉發資料，不跑模型**。
-影像與骨架點偵測在 ESP32／PetLingo 網頁那一端，不在 Pi 上。
+影像與骨架點偵測在 ESP32／PetLingo 網頁那一端，不在 Pi 上。鏡頭（AMB82-MINI）用 Wi-Fi 連線，Pi 只負責找到它、告訴網頁位址。
 
 - 收集：每行 JSON 加上時間，存成 `data/YYYY-MM-DD.jsonl`（一天一個檔，可直接用 Excel／Python 分析）。
 - 整理：今天的吃掉 g、喝掉 ml（只算正式紀錄）、待確認筆數、碗前停留分鐘、水位、靠近次數。Pi 重開機會把今天的檔讀回來。
@@ -31,13 +31,19 @@ python3 petlingo_bridge.py --port /dev/ttyACM0 --port /dev/ttyACM1   # 兩塊 Ar
 ```
 參數：`--data-dir` 資料夾、`--http 0.0.0.0:8080`（`off` 不開）、`--forward URL`、`--web 資料夾`（預設 `web/`，裡面有 `index.html` 才會提供網頁；`off` 不提供）。
 
+## 鏡頭（AMB82-MINI）
+程式在 `arduino/amb82_camera/`。鏡頭和 Pi 連同一個 Wi-Fi 就會自動找到，不用輸入 IP：先試上次的位址，再搜尋同一個網段（/24），最後才用藍牙（選用，要先安裝 `bleak`）。
+每 10 秒確認一次，斷線會自動重找。也可以用 `--camera 192.168.1.50` 指定，或 `--camera off` 關閉。影像由瀏覽器直接向鏡頭讀，不經過 Pi，最多 3 個裝置同時看。
+
 ## HTTP API
 | 方法 | 路徑 | 說明 |
 |---|---|---|
 | GET | `/api/today` | 今天的累計 |
 | GET | `/api/latest` | 最近 50 筆原始資料 |
 | GET | `/api/readings?since=N` | 第 N 筆之後的資料，回傳 `next` 給下一次輪詢 |
-| POST | `/api/cmd` | `{"cmd":"TEASE"}` 轉送給 Arduino；只接受 `TARE`、`TEASE`、`STATUS`、`RESET`、`AUTOTEASE 0/1`、`CAL <克數>` |
+| GET | `/api/camera` | 鏡頭是否在線、位址、串流與照片網址 |
+| GET／POST | `/api/settings` | 食物提醒：`low_percent`（剩滿碗的百分之幾，預設 33）、`full`（滿碗重量，`null` = 用看過最重的一次） |
+| POST | `/api/cmd` | `{"cmd":"TEASE"}` 轉送給 Arduino；只接受 `TARE`、`TEASE`、`STATUS`、`RESET`、`AUTOTEASE 0/1`、`CAL <克數>`、`C <紅> <綠> <藍>`（0 或 1） |
 
 例：`curl -X POST -d '{"cmd":"TEASE"}' http://<Pi 的 IP>:8080/api/cmd`
 
@@ -50,3 +56,6 @@ sudo nano /etc/systemd/system/petlingo-bridge.service   # 改 User 與路徑
 sudo systemctl enable --now petlingo-bridge
 journalctl -u petlingo-bridge -f                         # 看即時紀錄
 ```
+
+## 測試
+改程式後在這個資料夾執行 `python3 -m unittest`，不需要接 Arduino 或鏡頭。
