@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useAiMode } from './ai'
 import { useCam } from './camera'
+import { cloudConfigured, startCloud, useCloud } from './cloud'
+import LoginGate from './components/LoginGate'
 import Camera from './pages/Camera'
 import Decode from './pages/Decode'
 import Library from './pages/Library'
@@ -59,9 +61,13 @@ export default function App() {
   const s = useStore()
   const ai = useAiMode()
   const cam = useCam()
+  const cloud = useCloud()
+  useEffect(() => { void startCloud() }, [])
 
   if (r.startsWith('share=')) return <SharedView code={r.slice(6)} />
   if (r.startsWith('s=')) return <SharedView code={r.slice(2)} secure />
+  // 有設定 Firebase、沒登入、也沒選訪客模式 → 先看到登入畫面（獸醫開分享連結不用登入）
+  if (cloudConfigured() && cloud.status !== 'off' && !cloud.user && !cloud.guest) return <LoginGate />
 
   // #merge=…：別台鏡頭的 QR Code／連結 → 到鏡頭觀察頁確認合併
   const merging = r.startsWith('merge=')

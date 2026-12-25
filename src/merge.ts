@@ -308,6 +308,15 @@ export function applyMerge(s: State, b: Bundle): MergeResult {
   }
 }
 
+/** 雲端同步：同一天在兩台裝置各有一份時合併。鏡頭節點做聯集（可重複執行），手動那一份用 prefer 的 */
+export function mergeDayLogs(prefer: DayLog, other: DayLog): DayLog {
+  if (!prefer.cam && !other.cam) return prefer
+  const a = withCam(prefer), b = withCam(other)
+  const nodes = { ...b.cam.nodes }
+  for (const [id, p] of Object.entries(a.cam.nodes)) nodes[id] = mergePart(own(nodes, id), p)
+  return recompute({ ...a, cam: { extra: a.cam.extra, nodes } })
+}
+
 /** 某天的熱區分別來自哪些鏡頭（看見變化頁顯示用） */
 export function sourcesOf(log: DayLog | undefined): { id: string; name: string; zones: { name: string; min: number }[]; act: number; mine: boolean; at: number }[] {
   if (!log?.cam) return []

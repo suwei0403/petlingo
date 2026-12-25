@@ -4,7 +4,7 @@
 
 PetLingo 用居家感測（體重、食物、飲水、位置停留）和鏡頭觀察，為每隻貓狗建立自己的健康基準，只在「和自己平常不一樣」時提醒飼主。遇到需要看醫生的情況，它會把一分鐘摘要整理好交給獸醫。
 
-- 線上版：https://suwei0403.github.io/petlingo/（任何裝置的瀏覽器都能開，毛語解碼為規則版）
+- 線上版：https://suwei0403.github.io/petlingo/（任何裝置的瀏覽器都能開；設定好 Firebase 後可用 Google／Email 帳號登入、自動雲端同步，或用訪客模式）
 - 本機版：可接 ESP32 感測器、可用 Claude 做 AI 說明、可跑骨架點偵測
 
 > 提醒程度一律由規則決定（個體基準＋多訊號），AI 只負責把說明寫得好懂，不做診斷。
@@ -25,6 +25,7 @@ PetLingo 用居家感測（體重、食物、飲水、位置停留）和鏡頭�
 | 外出提醒 | 外出提醒 | Open-Meteo 即時天氣與 AQI（免金鑰）。依短吻、高齡、厚毛、心臟或呼吸道問題、過重調整門檻，給出適合／注意／不建議 |
 | 健康護照 | 健康護照 | 疫苗、用藥、檢查、回診、排便、照片與到期提醒。可選類別產生一次性／限時 QR Code 給獸醫（唯讀、可附照片、可撤銷） |
 | 獸醫一分鐘摘要 | 獸醫摘要 | 近 7／14 天與平常差異最大的 3 項、每日數據、異常時間、觀察、用藥與外出紀錄。附期間內照片。可列印或存 PDF，並產生一次性／限時 QR Code 分享 |
+| 登入與雲端同步 | 登入畫面、設定 | 開啟時先選 Google 登入、Email（Gmail）登入或訪客模式。登入後每筆資料自動雙向同步（Firestore），別台裝置的改動即時出現；離線時先存本機，連線後補傳；多支鏡頭的同一天紀錄會合併。只有本人能讀寫 |
 | 響應式版面 | 全站 | 電腦版為側邊欄，手機為底部分頁列（常用 4 項，其餘放「更多」） |
 
 ## 運算分工
@@ -35,7 +36,7 @@ PetLingo 用居家感測（體重、食物、飲水、位置停留）和鏡頭�
 | 輕量推論 | 骨架點偵測、動靜判斷、停留計時、BM25 檢索、規則引擎 | 瀏覽器（onnxruntime-web 的 wasm） |
 | 重度推論 | 影像說明（VLM）、毛語解碼的文字說明 | 雲端 Claude（經本機伺服器或 Cloudflare Worker） |
 
-資料只存在使用者自己的瀏覽器（localStorage、IndexedDB）。影像與骨架點資料不上傳，只有在按下 AI 功能時才會送出必要內容。
+資料存在使用者自己的瀏覽器（localStorage、IndexedDB）；登入帳號後自動同步到該帳號的 Firestore，訪客模式不上傳。影像與骨架點資料不上傳，只有在按下 AI 功能時才會送出必要內容。
 
 ## 專案結構
 
@@ -55,6 +56,7 @@ src/
   outing.ts        外出提醒（Open-Meteo）
   vet.ts           獸醫摘要與分享連結
   ai.ts            前端呼叫 AI 的介面
+  cloud.ts         登入（Google／Email／訪客）與雲端同步（Firebase，用到才載入）
   pages/           各頁面
 server/
   core.ts          Prompt 與輸出把關（本機與 Worker 共用）
@@ -65,6 +67,8 @@ esp32/PetLingo_Scale/   ESP32 韌體 v2（設定在 config.h）
 arduino/PetLingo_Uno/                    Arduino Uno／Nano 原型程式
 raspberrypi/petlingo_bridge.py           Pi 收集轉發程式（install.sh 一鍵安裝）
 public/models/     兩個 ONNX 模型
+src/firebaseConfig.ts   Firebase 網頁設定（Google 登入用，從主控台貼過來）
+firestore.rules    雲端備份的安全規則（只有本人能讀寫）
 ```
 
 ## 在本機執行
@@ -111,6 +115,32 @@ GitHub Pages 只能放靜態網頁，金鑰不能放進網頁，所以另外用 
 
 ### 更新線上網頁
 改完程式後雙擊 `更新網頁-Windows.bat`，會編譯並把 `dist` 推到 `gh-pages` 分支。macOS／Linux 可執行 `sh deploy-pages.sh`。
+
+## 登入與雲端同步（Firebase）
+
+網站仍放 GitHub Pages，Firebase 只負責登入（Authentication）和存資料（Firestore）。`src/firebaseConfig.ts` 的 `apiKey` 留空時不會出現登入畫面，其他功能照常（跟以前一樣只存在本機）。
+
+### 第一次設定（在 https://console.firebase.google.com ，只做一次）
+1. 建立專案（Google Analytics 可以關掉）→ 首頁按「</>」新增**網頁應用程式**（不用勾 Firebase Hosting）。
+2. 把畫面上 `firebaseConfig` 的 `apiKey`、`authDomain`、`projectId`、`appId` 貼進 `src/firebaseConfig.ts`。這些值本來就會出現在網頁裡，不是密碼，可以放進 GitHub。
+3. **Authentication** →「開始使用」→「登入方式」→ 啟用 **Google**（填支援電子郵件）和 **電子郵件/密碼**。
+4. **Authentication** →「設定」→「已授權網域」→ 新增 `suwei0403.github.io`（`localhost` 預設就有）。
+5. **Firestore Database** →「建立資料庫」→ 地區選 `asia-east1`（台灣）→ 正式版模式。建好後到「規則」分頁，把本專案的 `firestore.rules` 全部貼上並「發布」：只有登入的本人能讀寫自己的資料。
+6. 雙擊 `更新網頁-Windows.bat` 更新網頁。
+
+### 登入畫面
+- 沒登入、也沒選訪客模式時，打開網頁會先看到登入畫面：**用 Google 帳號登入**、**用 Email（Gmail）登入**（註冊、登入、忘記密碼）、**先用訪客模式看看**。
+- 訪客模式的資料只在這台裝置；之後到「設定」→「帳號與雲端同步」按登入，現有資料會一起上傳到帳號。
+- 獸醫打開分享連結（`#s=`、`#share=`）不需要登入。用區網 IP 開（樹莓派、本機版的手機掃碼）時不會出現登入。
+
+### 同步怎麼運作
+- 每筆資料（毛孩、量測、每日紀錄、觀察、健康紀錄、外出、區域與設定）是 `users/{uid}/items/{種類~id}` 一份文件。改資料約 1.5 秒後只上傳有變的那幾筆；刪除會寫成「墓碑」讓其他裝置也刪掉。
+- 別台裝置的改動用 Firestore 即時監聽，幾秒內出現。兩台同時改同一筆時以最後上傳的為準；但同一天的鏡頭紀錄會把各鏡頭的分鐘做聯集，不會互相蓋掉。
+- 離線時照常使用，改動先存本機（重新整理也不會丟），連上網路自動補傳。
+- 「選哪隻毛孩」、AI 通行碼、鏡頭節點名稱是每台裝置自己的，不同步。
+- 登出時可以選擇清除這台裝置上的資料（共用裝置用）。換另一個帳號登入時，若裝置上還有前一個帳號的資料，會先詢問。
+- 一筆資料上限 1 MiB（照片很多的單筆紀錄可能超過，會在設定頁提示）。免費方案（Spark）每天 2 萬次寫入、5 萬次讀取，一般使用夠用。
+- 本機測試：`npx firebase-tools emulators:start --only auth,firestore --project demo-petlingo`（需要 Java 25），再用 `VITE_FIREBASE_API_KEY=x VITE_FIREBASE_PROJECT_ID=demo-petlingo VITE_FIREBASE_EMULATOR=1 npm run dev`。
 
 ## 分享給獸醫（健康護照、獸醫摘要）
 兩種方式，在「健康護照」和「獸醫摘要」頁都有：
@@ -164,7 +194,7 @@ GitHub Pages 只能放靜態網頁，金鑰不能放進網頁，所以另外用 
 
 ## 已知限制
 - USB 連線與韌體 v2 已用模擬序列埠和電腦端模擬測過、可編譯，尚未接真的 ESP32 實測，判斷門檻需實機微調。攝影機節點的停留時間需 ESP32 自己算好再送。
-- 資料存在瀏覽器 localStorage，照片多時可能塞滿儲存空間。
+- 資料存在瀏覽器 localStorage，照片多時可能塞滿儲存空間。兩台裝置同時改「同一筆」資料時以最後上傳的為準（鏡頭分鐘除外，會合併）。Google 登入在部分手機瀏覽器擋彈出視窗時會改成整頁跳轉，Safari 若仍失敗可改用 Email 登入。
 - 一次性與撤銷靠 Cloudflare KV：KV 在全球節點有約 60 秒的快取，兩個不同地區的人在同一分鐘內打開，理論上兩個都可能讀到；要百分之百保證需改用 Durable Objects。離線限時連結發出後收不回來。本機版（localhost）產生的 QR 是區網網址，手機需和電腦在同一個網路。
 - 骨架點模型 RTMPose 使用的 AP-10K 資料集**限非商業用途**。正式商用前需更換模型或重新訓練。
 - 知識庫中標示「PetLingo 團隊整理」的段落不是單一文獻。正式比賽前建議請老師或獸醫確認內容。

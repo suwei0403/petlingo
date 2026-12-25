@@ -1,0 +1,9 @@
+rules_version = '2';
+// 雲端同步：users/{uid}/items/* 只有登入的本人能讀寫，其他一律拒絕。
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
