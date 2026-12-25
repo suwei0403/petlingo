@@ -13,6 +13,7 @@ import Passport from './pages/Passport'
 import Sense from './pages/Sense'
 import Settings from './pages/Settings'
 import Vet, { SharedView } from './pages/Vet'
+import paw from './paw.svg'
 import { useStore } from './store'
 import { PetSwitch } from './ui'
 
@@ -83,7 +84,7 @@ export default function App() {
   )
   const brand = (
     <button className="brand" onClick={() => go('home')} aria-label="毛語蒟蒻 PetLingo 回到今日總覽">
-      <span className="brand-mark" aria-hidden="true">🐾</span>毛語蒟蒻 <small>PetLingo</small>
+      <img className="brand-mark" src={paw} alt="" />毛語蒟蒻 <small>PetLingo</small>
     </button>
   )
   const camBadge = cam.running && page.id !== 'camera' && (

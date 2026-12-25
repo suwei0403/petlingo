@@ -1,3 +1,4 @@
+import paw from '../paw.svg'
 import { useLayoutEffect, useRef } from 'react'
 import type { CSSProperties } from 'react'
 import { go } from '../App'
@@ -36,7 +37,7 @@ export default function Home() {
         <section className="w-hero" style={i(0)}>
           <Ambient />
           <div className="w-hero-in">
-            <div className="w-mark" aria-hidden="true">🐾</div>
+            <img className="w-mark" src={paw} alt="" />
             <h1><span className="w-name">毛語蒟蒻</span> <span className="w-en">PetLingo</span></h1>
             <p className="w-lead">毛孩不會說「我不舒服」，<br className="w-br" />但每天都在留線索。</p>
             <div className="w-cta">
