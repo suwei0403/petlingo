@@ -6,3 +6,4 @@ dist
 raspberrypi/data/
 raspberrypi/web/
 __pycache__/
+wifi_secret.h
