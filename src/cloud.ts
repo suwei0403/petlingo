@@ -1,7 +1,8 @@
 // 帳號登入＋雲端同步（Firebase Auth＋Firestore）。網站仍放 GitHub Pages，Firebase 只負責登入與存資料。
 //
 // 登入方式：Google、Email（Gmail 等任何信箱＋密碼）、訪客模式（不登入，資料只在這台裝置）。
-// 設定寫在 src/firebaseConfig.ts；本機可用 .env 的 VITE_FIREBASE_* 覆蓋。沒填就不出現登入畫面，其他功能照常。
+// 設定寫在 src/firebaseConfig.ts；本機可用 .env 的 VITE_FIREBASE_* 覆蓋；放在 Firebase Hosting 時沒填也會自動讀 /__/firebase/init.json。
+// 都沒有就不出現登入畫面，其他功能照常。
 // Firebase 的程式用到才載入，不拖慢首頁；用區網 IP 開（例如樹莓派）時不啟用，因為那不是 Firebase 允許的網域。
 //
 // 同步怎麼做：
@@ -36,7 +37,7 @@ export const useCloud = () => useSyncExternalStore((l) => { listeners.add(l); re
 let fb: { app: FirebaseApp; auth: Auth; db: Firestore } | null = null
 let starting: Promise<void> | null = null
 
-function loadConfig(): FirebaseOptions | null {
+function staticConfig(): FirebaseOptions | null {
   if (/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname)) return null
   const e = import.meta.env
   const c = e.VITE_FIREBASE_API_KEY
@@ -45,13 +46,25 @@ function loadConfig(): FirebaseOptions | null {
   if (!c.apiKey || !c.projectId) return null
   return { ...c, authDomain: c.authDomain || `${c.projectId}.firebaseapp.com` }
 }
-/** 有填 Firebase 設定（同步判斷，不用等載入） */
-export const cloudConfigured = () => loadConfig() !== null
+/** 放在 Firebase Hosting（*.web.app、*.firebaseapp.com）時，Hosting 會在同網址提供 /__/firebase/init.json */
+const onFirebaseHosting = () => /\.(web\.app|firebaseapp\.com)$/.test(location.hostname)
+async function loadConfig(): Promise<FirebaseOptions | null> {
+  const c = staticConfig()
+  if (c || !onFirebaseHosting()) return c
+  try {
+    const r = await fetch('/__/firebase/init.json', { cache: 'no-store' })
+    if (!r.ok) return null
+    const j = (await r.json()) as FirebaseOptions
+    return j.apiKey && j.projectId ? { apiKey: j.apiKey, authDomain: j.authDomain || `${j.projectId}.firebaseapp.com`, projectId: j.projectId, appId: j.appId } : null
+  } catch { return null }
+}
+/** 可能有 Firebase 設定（同步判斷，不用等載入）：寫死的設定，或放在 Firebase Hosting 上 */
+export const cloudConfigured = () => staticConfig() !== null || onFirebaseHosting()
 
 /** App 一開就呼叫；沒有設定就把狀態設成 off */
 export function startCloud() {
   if (!starting) starting = (async () => {
-    const cfg = loadConfig()
+    const cfg = await loadConfig()
     if (!cfg) { set({ status: 'off' }); return }
     const [{ initializeApp }, A, { getFirestore }] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore')])
     const app = initializeApp(cfg)
