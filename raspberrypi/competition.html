@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PetLingo ｜ 餐碗觀察站</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#183e36;--dim:#536c65;--mist:#edf4ed;--leaf:#19664e;--amber:#974a16}
+body{margin:0;background:#f6f5ee;color:var(--ink);font:17px/1.55 -apple-system,BlinkMacSystemFont,"PingFang TC",sans-serif}
+main{max-width:1100px;margin:auto;padding:30px 22px}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.brand{font-weight:800;font-size:26px;letter-spacing:-1px}.dot{color:#db7843}
+h1{font-size:clamp(28px,5vw,42px);margin:26px 0 16px;letter-spacing:-1px}
+h2{font-size:21px;margin:0}small,footer,.dim{color:var(--dim);font-size:15px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+article{min-width:0;padding:23px;background:white;border:1px solid #dbe4da;border-radius:22px}
+.badge{background:var(--mist);color:var(--leaf);padding:6px 13px;border-radius:40px;font-size:15px;font-weight:600}
+.warn{color:var(--amber);background:#fff0dc}
+#mass{font-size:clamp(32px,5vw,56px);line-height:1.24;letter-spacing:-1px;font-weight:700;margin:27px 0 5px}
+#sensor,#network{min-height:46px;margin:6px 0 12px}
+.totals{display:flex;gap:16px;flex-wrap:wrap;margin-top:22px;border-top:1px solid #e6ebe5;padding-top:14px}
+.totals>div{flex:1;min-width:120px}.totals b{display:block;font-size:25px}
+button,input{font:inherit;border-radius:12px;padding:10px 14px}button{font-weight:600;border:0;color:white;background:var(--leaf);cursor:pointer}
+button:disabled{opacity:.52;cursor:default}button.secondary{background:var(--mist);color:var(--ink)}
+input{border:1px solid #b4c7bd;width:104px;padding:8px}
+.screen{aspect-ratio:4/3;border-radius:15px;overflow:hidden;margin:18px 0 12px;display:grid;place-items:center;background:#173931;color:#e5f0df;text-align:center}
+.screen img{display:block;width:100%;height:100%;object-fit:contain;min-height:0}
+[hidden]{display:none!important}
+summary{cursor:pointer;font-weight:600;padding:10px 0}
+details{margin-top:12px}p{margin:7px 0 14px}#cal{border-top:1px solid #e6ebe5;margin-top:12px;padding-top:12px}
+#chart{display:flex;gap:6px;margin:22px 0 12px}
+.day{flex:1;min-width:0;text-align:center;font-size:15px}
+.day strong{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.bar{height:92px;display:flex;align-items:end;justify-content:center;margin:7px 0;background:linear-gradient(to bottom,transparent 48%,#f0f3ee 48%,#f0f3ee 50%,transparent 50%);border-bottom:1px solid #d6ded6}
+.bar div{background:#7baa91;width:min(68%,34px);border-radius:8px 8px 0 0}.day:last-child .bar div{background:#15684e}
+#events div{display:flex;justify-content:space-between;align-items:center;font-size:16px;border-bottom:1px solid #edf1ea;padding:10px 0}
+footer{margin:22px 0}#alert{padding:12px;border-radius:12px}#feedback{color:var(--amber)}
+@media(max-width:760px){.grid{grid-template-columns:1fr}main{padding:18px 12px}article{padding:18px}.day{font-size:13px}}
+</style>
+<main>
+<header><div class="brand">PetLingo<span class="dot">.</span></div><span id="server" class="badge warn">連接本機中</span></header>
+<h1>餐碗觀察站</h1>
+<p class="warn" hidden id="alert" role="alert"></p>
+<div class="grid">
+<article>
+<div class="row"><h2>碗內重量</h2><span id="uno" class="badge warn">等待 Uno</span></div>
+<div id="mass">—</div><p class="dim" id="sensor">正在確認秤重訊號</p>
+<div id="low" class="badge warn" hidden>剩餘量低於提醒值，請檢查食物。</div>
+<div id="cal" hidden>
+<b>暫時校正</b>
+<p class="dim">放好空碗，靜置 3 秒後按「記住空碗」。再把已知重量的物品放進碗裡，等 3 秒並輸入物品重量。</p>
+<div class="row"><button class="secondary" id="empty">記住空碗</button><label><input id="known" type="number" min="1" max="20000" placeholder="公克"> g</label><button id="setMass">校正</button></div>
+</div>
+<div class="totals"><div><small>今日估計食量</small><b id="food">—</b></div><div><small>待確認變化</small><b id="pending">—</b></div></div>
+<p class="dim">舊版秤重只能觀察重量變化。減少至少 2 g 時會列為待確認，不計入食量。</p>
+<details><summary>補食提醒</summary>
+<p class="dim">填入裝滿時的食物淨重。留空會使用曾經量過的最大值。</p>
+<div class="row"><label>滿碗 <input type="number" id="full" placeholder="自動" min="1" max="20000"> g</label><label>提醒 <input type="number" id="percent" min="1" max="95"> %</label><button id="save">儲存</button></div>
+</details>
+<p id="feedback" role="status"></p>
+</article>
+<article>
+<div class="row"><h2>Ameba 即時影像</h2><span id="ameba" class="badge warn">等待鏡頭</span></div>
+<div class="screen"><span id="blank">尚未開啟影像</span><img id="video" alt="Ameba 即時影像" hidden></div>
+<div class="row"><button id="view" disabled>開啟影像</button><span id="fps" class="dim">—</span></div>
+<p class="dim" id="network">影像只在本機觀看，不會錄影。</p>
+</article>
+<article><div class="row"><h2>近七天估計食量</h2><small>單位 g</small></div>
+<div id="chart"></div><small>「—」代表沒有可計入的食量紀錄。待確認的重量變化另列。</small></article>
+<article><h2>最近觀察</h2><div id="events"><p class="dim">等待第一筆資料</p></div></article>
+</div>
+<footer>本機儲存　·　關閉網頁後仍會記錄。要停止程式，請回到終端機按 Control + C。</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let watching=false, initial=true, refresh=0;
+function badge(id,text,ok){$(id).textContent=text;$(id).className='badge'+(ok?'':' warn')}
+async function get(path,options){
+ const r=await fetch('/api/'+path,{cache:'no-store',signal:AbortSignal.timeout(4500),...options});
+ const data=await r.json();
+ if(!r.ok)throw Error(data.error||'請檢查主機');
+ return data;
+}
+async function send(path,data,ok){
+ try{await get(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});$('feedback').textContent=ok}
+ catch(e){$('feedback').textContent=e.message}
+}
+$('save').onclick=()=>send('settings',{low_percent:+$('percent').value,full:$('full').value===''?null:+$('full').value},'提醒設定已儲存。');
+$('empty').onclick=()=>send('calibrate',{mass:0},'已記住空碗，請放入已知重量的物品。');
+$('setMass').onclick=()=>{
+ if(!(+ $('known').value>0)){$('feedback').textContent='請輸入已知重量。';return}
+ send('calibrate',{mass:+$('known').value},'本次校正完成，請移除砝碼，等待顯示 0 g 再放入食物。');
+};
+function stopVideo(text){
+ watching=false;$('video').hidden=true;$('video').removeAttribute('src');
+ $('blank').hidden=false;$('blank').textContent=text;$('view').textContent='開啟影像';
+}
+$('video').onerror=()=>{if(watching)stopVideo('無法開啟，請檢查同一 Wi-Fi 和其他觀看分頁')};
+$('view').onclick=()=>{
+ if(watching){stopVideo('已停止觀看');return}
+ watching=true;$('view').textContent='停止觀看';$('blank').hidden=true;$('video').hidden=false;$('video').src='/stream';
+};
+function render(s,t){
+ const ready=s.ports.uno==='ready', cam=['ready','fixed'].includes(s.ports.ameba);
+ const names={waiting:'等待連接',open:'已開啟，等訊息',ready:'有回應',fixed:'手動位址',stale:'訊號逾時',error:'USB 中斷'};
+ for(const id of ['uno','ameba'])badge(id,names[s.ports[id]],s.ports[id]==='ready');
+ const words={remove:'請移除砝碼',raw:'尚未校正',missing:'找不到秤',range:'超出範圍',moving:'量測中',off:'碗已移開',waiting:'等待穩定讀數'};
+ $('mass').textContent=ready?(s.scale==='stable'?s.grams+' g':words[s.scale]):'—';
+ $('sensor').textContent=ready?[(s.source==='json'?'新版 Uno':s.source==='text'?'文字格式 Uno':'Uno'),s.oled===true?'偵測到 OLED':s.oled===false?'未偵測到 OLED':'等待 OLED',s.raw==null?'':'原始值 '+s.raw].filter(Boolean).join(' · '):'請確認 Uno 的 USB 資料線，並關閉序列埠監控視窗。';
+ if(s.source==='json'&&s.scale==='raw')$('sensor').textContent+='。請先使用專案的 live.html 校正新版 Uno。';
+ $('cal').hidden=!(ready&&s.scale==='raw'&&s.source==='text');$('setMass').disabled=!s.empty;
+ $('low').hidden=!(ready&&s.scale==='stable'&&t.bowl_low);
+ $('food').textContent=t.intake.food>0?t.intake.food+' g':'—';$('pending').textContent=t.pending+' 筆';
+ $('view').disabled=!watching&&!(cam&&s.wifi);
+ $('fps').textContent=cam&&s.fps!==null?s.fps+' FPS':'—';
+ $('network').textContent=!cam?'請確認 Ameba 的 USB 資料線及選擇的埠。':!s.wifi?'鏡頭有回應，尚未取得 Wi-Fi 位址。請檢查天線及原本的熱點。':watching?'區域網路串流，不儲存影像。':'請確認與鏡頭使用同一個 Wi-Fi。沒有人觀看時可能顯示 0 FPS。';
+ if(watching&&(!cam||!s.wifi))stopVideo('連線中斷，請重新開啟');
+}
+function drawWeek(rows){
+ const max=Math.max(1,...rows.map(row=>row.food||0));$('chart').replaceChildren();
+ for(const row of rows){
+  const day=document.createElement('div');day.className='day';
+  day.innerHTML='<strong></strong><div class="bar"><div></div></div><span></span>';
+  day.querySelector('strong').textContent=row.food??'—';
+  day.querySelector('.bar div').style.height=(row.food||0)/max*100+'%';
+  day.querySelector('span').textContent=row.day.slice(5).replace('-','/');
+  $('chart').append(day);
+ }
+}
+function drawEvents(items){
+ const labels={bowl_on:'放回碗',bowl_off:'移開碗',refill:'補充飼料',scale_error:'秤重異常',tared:'歸零',reset:'重新計算'};
+ const list=items.filter(m=>['food','bowl','water','event'].includes(m.kind)).slice(-6).reverse();
+ if(!list.length)return;
+ $('events').replaceChildren();
+ for(const m of list){
+  const row=document.createElement('div'),time=document.createElement('small');
+  time.textContent=m.ts.slice(11,19);
+  const what=m.kind==='event'?(labels[m.type]||'裝置訊息'):m.kind==='bowl'?'碗內重量':m.quality==='pending'?'待確認變化':m.kind==='water'?'估計飲水量':'估計食量';
+  row.append(what+(m.value==null?'':'　'+m.value+(m.kind==='water'?' ml':' g')),time);$('events').append(row);
+ }
+}
+async function poll(){
+ try{
+  const [s,t,e]=await Promise.all([get('devices'),get('today'),get('latest')]);render(s,t);drawEvents(e.items);
+  if(initial){const cfg=await get('settings');$('percent').value=cfg.low_percent;$('full').value=cfg.full??'';initial=false}
+  if(refresh++%15===0)drawWeek(await get('week'));
+  badge('server','主機已連線',true);$('alert').hidden=true;
+ }catch{
+  badge('server','主機連線中斷',false);$('alert').hidden=false;$('alert').textContent='暫時沒有新資料。請確認終端機中的程式仍在執行。';
+  $('mass').textContent='—';$('view').disabled=true;$('low').hidden=true;
+  for(const id of ['uno','ameba'])badge(id,'待確認',false);
+  if(watching)stopVideo('主機連線中斷');
+ }finally{setTimeout(poll,1000)}
+}
+poll();
+</script>
+</html>
