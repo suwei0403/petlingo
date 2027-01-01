@@ -2,11 +2,11 @@
 // 金鑰只在伺服器端。網頁版另外需要「AI 通行碼」，只存在這台裝置（不會進備份檔）。
 // 任何失敗都回傳 null，由呼叫端退回規則版。
 import { useSyncExternalStore } from 'react'
-import { getState } from './store'
+import { accountKey, getState } from './store'
 
 /** Cloudflare 中繼伺服器網址（部署 worker/ 後填入） */
 export const RELAY_URL = 'https://petlingo-ai.suwei0403.workers.dev/api/ai'
-const CODE_KEY = 'petlingo.aicode'
+const CODE_KEY = accountKey('petlingo.aicode')
 
 export const isWeb = () => !['localhost', '127.0.0.1'].includes(location.hostname) && !/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname)
 const endpoint = () => (isWeb() ? RELAY_URL : './api/ai')

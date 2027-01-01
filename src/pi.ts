@@ -1,3 +1,4 @@
+import { accountKey } from './store'
 // Raspberry Pi 連線：每 2 秒讀一次 Pi 主機程式（raspberrypi/petlingo_bridge.py）的 /api/readings，
 // 每筆資料交給和 USB 一樣的 handleLine，所以格式、寵物、待確認規則都和 ESP32 USB 相同。
 //
@@ -6,7 +7,7 @@
 import { useSyncExternalStore } from 'react'
 import { handleLine } from './serial'
 
-const KEY = 'petlingo.pi'
+const KEY = accountKey('petlingo.pi')
 interface PiStatus { state: 'idle' | 'connecting' | 'connected' | 'error'; message: string; count: number; boards: string[]; level: number | null; low: boolean; approaches: number; camera: string | null; cameraSession: number; bowl: number | null; bowlFull: number | null; bowlLow: boolean; lowPercent: number; full: number | null }
 let status: PiStatus = { state: 'idle', message: '', count: 0, boards: [], level: null, low: false, approaches: 0, camera: null, cameraSession: 0, bowl: null, bowlFull: null, bowlLow: false, lowPercent: 33, full: null }
 const ls = new Set<() => void>()

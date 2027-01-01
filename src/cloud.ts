@@ -1,6 +1,6 @@
 // 帳號登入＋雲端同步（Firebase Auth＋Firestore）。網站仍放 GitHub Pages，Firebase 只負責登入與存資料。
 //
-// 登入方式：Google、Email（Gmail 等任何信箱＋密碼）、訪客模式（不登入，資料只在這台裝置）。
+// 登入方式：Google、Email、匿名登入（不開啟雲端同步）、訪客模式（不登入，資料只在這台裝置）。
 // 設定寫在 src/firebaseConfig.ts；本機可用 .env 的 VITE_FIREBASE_* 覆蓋。沒填就不出現登入畫面，其他功能照常。
 // Firebase 的程式用到才載入，不拖慢首頁；用區網 IP 開（例如樹莓派）時不啟用，因為那不是 Firebase 允許的網域。
 //
@@ -18,15 +18,15 @@ import type { Auth, User } from 'firebase/auth'
 import type { Firestore, Unsubscribe } from 'firebase/firestore'
 import { firebaseConfig } from './firebaseConfig'
 import { mergeDayLogs, myNode } from './merge'
-import { getState, replaceState, setState, subscribe, type DayLog, type State } from './store'
+import { accountKey, getState, openAccount, setState, subscribe, type DayLog, type State } from './store'
 
-export interface CloudUser { uid: string; name: string; email: string; photo: string; provider: 'google' | 'email' }
+export interface CloudUser { uid: string; provider: 'google' | 'email' | 'anonymous' }
 export type CloudStatus = 'checking' | 'off' | 'ready'
 export type SyncPhase = 'idle' | 'syncing' | 'synced' | 'offline' | 'error'
 interface Snap { status: CloudStatus; user: CloudUser | null; guest: boolean; sync: SyncPhase; lastSync: number; error: string }
 
 const GUEST_KEY = 'petlingo.guest'
-const SYNC_KEY = 'petlingo.sync'
+const syncKey = () => accountKey('petlingo.sync')
 
 let snap: Snap = { status: 'checking', user: null, guest: localStorage.getItem(GUEST_KEY) === '1', sync: 'idle', lastSync: 0, error: '' }
 const listeners = new Set<() => void>()
@@ -52,7 +52,7 @@ export const cloudConfigured = () => loadConfig() !== null
 export function startCloud() {
   if (!starting) starting = (async () => {
     const cfg = loadConfig()
-    if (!cfg) { set({ status: 'off' }); return }
+    if (!cfg) { openAccount(); set({ status: 'off' }); return }
     const [{ initializeApp }, A, { getFirestore }] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore')])
     const app = initializeApp(cfg)
     const auth = A.getAuth(app)
@@ -60,18 +60,40 @@ export function startCloud() {
     const db = getFirestore(app)
     if (import.meta.env.VITE_FIREBASE_EMULATOR) {
       // 本機測試：npx firebase-tools emulators:start --only auth,firestore --project demo-petlingo
-      A.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
+      A.connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true })
       ;(await import('firebase/firestore')).connectFirestoreEmulator(db, '127.0.0.1', 8080)
     }
     fb = { app, auth, db }
     // 手機擋掉彈出視窗時改用整頁跳轉登入，回來時在這裡接住錯誤
     A.getRedirectResult(auth).catch((err) => set({ error: authError(err) }))
-    A.onAuthStateChanged(auth, (u: User | null) => {
-      const user: CloudUser | null = u ? { uid: u.uid, name: u.displayName ?? '', email: u.email ?? '', photo: u.photoURL ?? '', provider: u.providerData.some((p) => p.providerId === 'google.com') ? 'google' : 'email' } : null
-      set({ status: 'ready', user })
-      if (user) { setGuest(false); void startSync(user.uid) } else stopSync()
+    // 更換使用者時重新啟動，避免前一位的相機、編輯中表單與快取留在畫面。
+    await new Promise<void>((resolve, reject) => {
+      let opened = false
+      A.onAuthStateChanged(auth, (u: User | null) => {
+        if (opened) {
+          if (snap.user?.uid !== u?.uid) {
+            stopSync()
+            window.location.reload()
+          }
+          return
+        }
+        try {
+          openAccount(u?.uid)
+          opened = true
+          const user: CloudUser | null = u ? {
+            uid: u.uid,
+            provider: u.isAnonymous ? 'anonymous' : u.providerData.some(p => p.providerId === 'google.com') ? 'google' : 'email',
+          } : null
+          set({ status: 'ready', user })
+          if (user) {
+            setGuest(false)
+            if (!u?.isAnonymous) void startSync(user.uid)
+          }
+          resolve()
+        } catch (e) { reject(e) }
+      }, reject)
     })
-  })().catch((err) => { console.warn('Firebase 初始化失敗', err); set({ status: 'off' }) })
+  })()
   return starting
 }
 
@@ -110,6 +132,11 @@ async function ready() {
   return { auth: fb.auth, A: await import('firebase/auth') }
 }
 
+export async function signInAnonymous() {
+  const { auth, A } = await ready()
+  await A.signInAnonymously(auth)
+}
+
 export async function signInGoogle() {
   const { auth, A } = await ready()
   const provider = new A.GoogleAuthProvider()
@@ -139,10 +166,17 @@ export async function signOutCloud(clearLocal: boolean) {
   await flushNow().catch(() => {})
   const A = await import('firebase/auth')
   stopSync()
-  await A.signOut(fb.auth)
+  try { await A.signOut(fb.auth) }
+  catch (err) {
+    if (snap.user && snap.user.provider !== 'anonymous') void startSync(snap.user.uid)
+    throw err
+  }
   if (clearLocal) {
-    localStorage.removeItem(SYNC_KEY)
-    replaceState({ ...getState(), pets: [], readings: [], days: [], observations: [], records: [], outings: [], activePet: '' })
+    localStorage.removeItem(accountKey('petlingo.v1'))
+    // 保留舊資料位置的歸屬，避免其他帳號的訪客資料被換到不同位置。
+    if (syncKey() === 'petlingo.sync' && snap.user) {
+      localStorage.setItem(syncKey(), JSON.stringify({ uid: snap.user.uid, shadow: {} }))
+    } else localStorage.removeItem(syncKey())
   }
 }
 
@@ -220,21 +254,14 @@ let again = false
 let gotFirst = false
 
 function saveShadow() {
-  try { localStorage.setItem(SYNC_KEY, JSON.stringify({ uid: syncUid, shadow })) } catch { /* 空間不足：下次會整批比對重傳，不影響正確性 */ }
+  try { localStorage.setItem(syncKey(), JSON.stringify({ uid: syncUid, shadow })) } catch { /* 空間不足：下次會整批比對重傳，不影響正確性 */ }
 }
-const hasData = (s: State) => s.pets.length + s.readings.length + s.days.length + s.observations.length + s.records.length + s.outings.length > 0
-const EMPTY_DATA = { pets: [], readings: [], days: [], observations: [], records: [], outings: [], activePet: '' }
-
 async function startSync(uid: string) {
   if (syncUid === uid) return
   stopSync()
   syncUid = uid
   let saved: { uid?: string; shadow?: Record<string, string> } = {}
-  try { saved = JSON.parse(localStorage.getItem(SYNC_KEY) ?? '{}') } catch { /* 重來 */ }
-  // 這台裝置上是另一個帳號的資料：不要不聲不響混進這個帳號
-  if (saved.uid && saved.uid !== uid && hasData(getState()) && confirm('這台裝置上的資料屬於另一個帳號。要先清除，再載入你自己的雲端資料嗎？\n（按「取消」會把這些資料合併進你的帳號）')) {
-    replaceState({ ...getState(), ...EMPTY_DATA })
-  }
+  try { saved = JSON.parse(localStorage.getItem(syncKey()) ?? '{}') } catch { /* 重來 */ }
   shadow = saved.uid === uid && saved.shadow ? saved.shadow : {}
   saveShadow()
   gotFirst = false

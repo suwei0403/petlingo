@@ -1,3 +1,4 @@
+import { accountKey } from './store'
 // 分享：兩種方式
 // 1. 離線限時連結（link）：整包資料壓縮後放在網址 # 後面，不經過任何伺服器。
 //    只能「到期失效」，發出去就收不回來；QR Code 容量有限，所以不放照片。
@@ -54,7 +55,7 @@ export interface Issued {
   openedAt?: number
 }
 
-const ISSUED_KEY = 'petlingo.shares'
+const ISSUED_KEY = accountKey('petlingo.shares')
 let issued: Issued[] = (() => { try { return JSON.parse(localStorage.getItem(ISSUED_KEY) ?? '[]') } catch { return [] } })()
 const il = new Set<() => void>()
 function saveIssued(next: Issued[]) {

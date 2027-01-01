@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { authError, resetPassword, setGuest, signInEmail, signInGoogle, signUpEmail, useCloud } from '../cloud'
+import { authError, resetPassword, setGuest, signInAnonymous, signInEmail, signInGoogle, signUpEmail, useCloud } from '../cloud'
 import paw from '../paw.svg'
 import '../styles/login.css'
 
@@ -37,15 +37,17 @@ export default function LoginGate() {
       <main className="login-card" aria-labelledby="login-title">
         <img className="login-mark" src={paw} alt="" />
         <h1 id="login-title">毛語蒟蒻 <small>PetLingo</small></h1>
-        <p className="login-sub">登入後，毛孩的紀錄會自動同步到你的帳號，手機、電腦都能看。</p>
+        <p className="login-sub">第一次使用嗎？選擇 Google 即可建立帳號，也可以匿名體驗。</p>
 
         {c.status === 'checking' ? <p className="login-wait" aria-live="polite">載入中…</p> : mode === 'pick' ? (
           <div className="login-opts">
             <button className="login-btn google" onClick={() => run(signInGoogle)} disabled={busy}><GoogleLogo />用 Google 帳號登入</button>
-            <button className="login-btn mail" onClick={() => { setMode('email'); setMsg('') }} disabled={busy}><span aria-hidden="true">✉️</span>用 Email（Gmail）登入</button>
+            <button className="login-btn" onClick={() => run(signInAnonymous)} disabled={busy} aria-describedby="anon-note"><span aria-hidden="true">🐾</span>匿名登入</button>
+            <p className="login-note" id="anon-note">免填信箱與密碼。匿名紀錄只存在這個瀏覽器，登出後無法找回。想跨裝置同步，請用 Google 或 Email 登入。</p>
+            <button className="login-btn mail" onClick={() => { setMode('email'); setMsg('') }} disabled={busy}><span aria-hidden="true">✉️</span>用 Email 和密碼登入</button>
             <div className="login-or"><span>或</span></div>
-            <button className="login-btn guest" onClick={() => setGuest(true)} disabled={busy}><span aria-hidden="true">👀</span>先用訪客模式看看</button>
-            <p className="login-note">訪客模式不用登入，但資料只存在這台裝置、不會同步。之後隨時可以到「設定」登入。</p>
+            <button className="login-btn guest" onClick={() => setGuest(true)} disabled={busy}><span aria-hidden="true">👀</span>使用本機訪客模式</button>
+            <p className="login-note">訪客模式不建立帳號。同一個瀏覽器的訪客共用紀錄。</p>
           </div>
         ) : (
           <form className="login-form" onSubmit={submit}>

@@ -8,7 +8,7 @@
 // 骨架統計只是每個節點每天的累計數字（只會變多），合併時同一節點取較大值，不同節點相加。
 // 手動輸入與 ESP32 USB 送來的分鐘數記在 extra，只留在這台裝置，不會被分享出去。
 import { decodeData, encodeData } from './codec'
-import { addDays, dateOf, today, uid, type DayLog, type Pet, type State, type Zone } from './store'
+import { accountKey, addDays, dateOf, today, uid, type DayLog, type Pet, type State, type Zone } from './store'
 
 export interface PoseCount { seen: number; lowHead: number; eat: number; pacing: number }
 /** 一個節點在某天的觀察（位元串用 base64） */
@@ -29,14 +29,14 @@ function guessName() {
 let node: NodeInfo | null = null
 export function myNode(): NodeInfo {
   if (node) return node
-  try { const raw = localStorage.getItem(NODE_KEY); if (raw) { const n = JSON.parse(raw); if (n?.id) return (node = { id: String(n.id), name: String(n.name || guessName()) }) } } catch { /* 重建 */ }
+  try { const raw = localStorage.getItem(accountKey(NODE_KEY)); if (raw) { const n = JSON.parse(raw); if (n?.id) return (node = { id: String(n.id), name: String(n.name || guessName()) }) } } catch { /* 重建 */ }
   node = { id: 'n' + uid(), name: guessName() }
-  try { localStorage.setItem(NODE_KEY, JSON.stringify(node)) } catch { /* 存不下就只用這次 */ }
+  try { localStorage.setItem(accountKey(NODE_KEY), JSON.stringify(node)) } catch { /* 存不下就只用這次 */ }
   return node
 }
 export function renameNode(name: string) {
   node = { ...myNode(), name: name.trim().slice(0, 24) || myNode().name }
-  try { localStorage.setItem(NODE_KEY, JSON.stringify(node)) } catch { /* 忽略 */ }
+  try { localStorage.setItem(accountKey(NODE_KEY), JSON.stringify(node)) } catch { /* 忽略 */ }
 }
 
 // ---------- 外來資料要小心：只認自己的欄位，不吃 __proto__／constructor 這類名字 ----------
