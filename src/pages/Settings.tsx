@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getCode, isConfigured, isWeb, setCode, testCode, useAiMode, useAiWhy } from '../ai'
 import { flushNow, pendingCount, setGuest, signOutCloud, useCloud, type SyncPhase } from '../cloud'
-import { GoogleLogo } from '../components/LoginGate'
 import { demoState } from '../demo'
 import { replaceState, setState, uid, useStore, type Pet, type State } from '../store'
 import { Section } from '../ui'
@@ -153,16 +152,72 @@ function WebCode({ onChange }: { onChange: () => void }) {
 const when = (t: number) => new Date(t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 const PHASE: Record<SyncPhase, string> = { idle: '', syncing: '同步中…', synced: '✓ 已同步', offline: '離線中：改的東西先存在這台，連上網路後自動同步', error: '同步失敗' }
 
+const DEFAULT_NICKNAME = 'Team Paws'
+const nicknameKey = (id?: string) => id ? 'petlingo.nickname.user.' + id : 'petlingo.nickname.guest'
+
+function AccountNickname({ accountId, onLogout, busy }: {
+  accountId?: string
+  onLogout?: () => void
+  busy?: boolean
+}) {
+  const storageKey = nicknameKey(accountId)
+  const [nickname, setNickname] = useState(() => {
+    try { return localStorage.getItem(storageKey)?.trim() || DEFAULT_NICKNAME }
+    catch { return DEFAULT_NICKNAME }
+  })
+  const [draft, setDraft] = useState(nickname)
+  const [message, setMessage] = useState('')
+  const save = () => {
+    const next = draft.trim() || DEFAULT_NICKNAME
+    try {
+      localStorage.setItem(storageKey, next)
+      setNickname(next)
+      setDraft(next)
+      setMessage('已儲存暱稱')
+    } catch {
+      setMessage('無法儲存，請檢查瀏覽器的儲存空間與權限。')
+    }
+  }
+  return (
+    <>
+      <div className="cloud-user">
+        <span className="pet-av" aria-hidden>🐾</span>
+        <div className="who">
+          <b dir="auto" style={{ overflowWrap: 'anywhere' }}>{nickname}</b>
+          <span className="muted small">{accountId ? '已登入' : '本機使用'}</span>
+        </div>
+        {onLogout && <button className="link" onClick={onLogout} disabled={busy}>登出</button>}
+      </div>
+      <form onSubmit={(e) => { e.preventDefault(); save() }}>
+        <label className="pf-label">暱稱
+          <input value={draft} autoComplete="off" maxLength={32} placeholder={DEFAULT_NICKNAME}
+            aria-describedby="nickname-help" onChange={(e) => { setDraft(e.target.value); setMessage('') }} />
+        </label>
+        <p id="nickname-help" className="small muted">暱稱只存在這個瀏覽器，不會更改登入資料。留空儲存可恢復為 {DEFAULT_NICKNAME}。</p>
+        <div className="data-acts">
+          <button className="btn sm" type="submit" disabled={busy || draft === nickname}>儲存暱稱</button>
+          <span role="status" className="small">{message}</span>
+        </div>
+      </form>
+    </>
+  )
+}
+
 function CloudBox() {
   const c = useCloud()
   const [busy, setBusy] = useState(false)
-  if (c.status === 'off') return null
+  if (c.status === 'off') return <Section title="🐾 顯示名稱"><AccountNickname /></Section>
   const logout = async () => {
     const n = pendingCount()
     if (n && !confirm(`還有 ${n} 筆資料沒上傳到雲端（可能沒網路）。登出後這些改動會留在這台裝置，但不會同步。確定登出？`)) return
     const clear = confirm('登出後，要一併清除這台裝置上的毛孩資料嗎？\n・共用或借來的裝置：按「確定」清除（資料都在雲端，下次登入會同步回來）\n・自己的裝置：按「取消」保留')
     setBusy(true)
-    try { await signOutCloud(clear) } finally { setBusy(false) }
+    try {
+      await signOutCloud(clear)
+      if (clear && c.user) {
+        try { localStorage.removeItem(nicknameKey(c.user.uid)) } catch { /* 儲存空間無法使用 */ }
+      }
+    } finally { setBusy(false) }
   }
   const syncNow = async () => { setBusy(true); try { await flushNow() } finally { setBusy(false) } }
 
@@ -171,6 +226,7 @@ function CloudBox() {
       {c.status === 'checking' && <p className="small muted">檢查中…</p>}
       {c.status === 'ready' && !c.user && (
         <>
+          <AccountNickname />
           <p className="small">{c.guest ? '目前是訪客模式：資料只存在這台裝置，不會同步。' : '尚未登入。'}</p>
           <button className="btn" onClick={() => setGuest(false)}>登入 Google 或 Email 帳號</button>
           <p className="muted small">登入後，這台裝置上現有的資料會一起上傳到你的帳號。</p>
@@ -178,11 +234,7 @@ function CloudBox() {
       )}
       {c.user && (
         <>
-          <div className="cloud-user">
-            {c.user.photo ? <img src={c.user.photo} alt="" referrerPolicy="no-referrer" /> : <span className="pet-av" aria-hidden>{c.user.provider === 'google' ? <GoogleLogo /> : '✉️'}</span>}
-            <div className="who"><b>{c.user.name || c.user.email.split('@')[0] || '我的帳號'}</b><span className="muted small">{c.user.email}・{c.user.provider === 'google' ? 'Google 登入' : 'Email 登入'}</span></div>
-            <button className="link" onClick={logout} disabled={busy}>登出</button>
-          </div>
+          <AccountNickname key={c.user.uid} accountId={c.user.uid} onLogout={logout} busy={busy} />
           <p className={'small sync-state ' + c.sync} aria-live="polite">
             {PHASE[c.sync]}{c.sync === 'synced' && c.lastSync ? `（${when(c.lastSync)}）` : ''}{c.error ? `：${c.error}` : ''}
           </p>
