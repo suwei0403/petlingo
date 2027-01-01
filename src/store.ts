@@ -96,7 +96,18 @@ export interface State {
   settings: { cloudAI: boolean; city: string }
 }
 
-const KEY = 'petlingo.v1'
+// 舊版只有一份本機資料。有同步紀錄時，原本的帳號繼續使用原位置。
+// 新帳號與訪客分開存放，避免在共用電腦上合併不同人的毛孩。
+let suffix = ''
+export const accountKey = (base: string) => base + suffix
+export function openAccount(id?: string) {
+  const legacy = localStorage.getItem('petlingo.sync')
+  let owner: string | undefined
+  try { owner = legacy ? JSON.parse(legacy)?.uid : undefined } catch { /* 保留原資料 */ }
+  const useOriginal = legacy === null ? !id : !!id && owner === id
+  suffix = useOriginal ? '' : id ? '.user.' + id : '.guest'
+  state = load()
+}
 
 export const DEFAULT_ZONES: Zone[] = [
   { name: '主機（餐碗）', hide: false },
@@ -112,20 +123,20 @@ function empty(): State {
 
 function load(): State {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = localStorage.getItem(accountKey('petlingo.v1'))
     if (raw) return { ...empty(), ...JSON.parse(raw) }
   } catch { /* 壞掉就重來 */ }
   return empty()
 }
 
-let state: State = load()
+let state: State = empty()
 const listeners = new Set<() => void>()
 
 export const getState = () => state
 export function setState(fn: (s: State) => State) {
   state = fn(state)
   try {
-    localStorage.setItem(KEY, JSON.stringify(state))
+    localStorage.setItem(accountKey('petlingo.v1'), JSON.stringify(state))
   } catch {
     alert('瀏覽器儲存空間滿了（照片太多）。請到健康護照刪掉幾張照片。')
   }

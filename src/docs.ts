@@ -1,3 +1,4 @@
+import { accountKey } from './store'
 // 使用者自己的「動物行為學文件知識庫」（RAG 的 R：檢索）。
 // 上傳 PDF／Word／文字檔 → 抽出文字 → 切成小段 → 存在這台電腦的 IndexedDB。
 // 解碼時用 BM25（中文以「兩字一組」切詞、英文以單字切詞）找出最相關的段落，交給 AI 或規則版引用。
@@ -9,7 +10,7 @@ export interface UserDoc { id: string; name: string; title: string; species: 'ca
 export interface Chunk { id: string; docId: string; page: number; text: string }
 
 // ---------------- IndexedDB ----------------
-const DB = 'petlingo-docs'
+const DB = accountKey('petlingo-docs')
 function openDb(): Promise<IDBDatabase> {
   return new Promise((ok, bad) => {
     const r = indexedDB.open(DB, 1)

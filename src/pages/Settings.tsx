@@ -11,7 +11,8 @@ const newPet = (): Pet => ({ id: uid(), name: '', species: 'cat', breed: '', bir
 export default function Settings() {
   const s = useStore()
   const cloud = useCloud()
-  const alsoCloud = cloud.user ? '\n（已登入：雲端上的資料也會跟著變，其他裝置同步後也一樣）' : ''
+  const hasSync = cloud.user && cloud.user.provider !== 'anonymous'
+  const alsoCloud = hasSync ? '\n（已登入：雲端上的資料也會跟著變，其他裝置同步後也一樣）' : ''
   const ai = useAiMode()
   const [edit, setEdit] = useState<Pet | null>(s.pets.length ? null : newPet())
   const [cfg, setCfg] = useState<boolean | null>(null)
@@ -114,10 +115,10 @@ export default function Settings() {
             <button className="btn ghost" onClick={exportJson}>匯出備份</button>
             <label className="btn ghost">匯入備份<input type="file" accept="application/json" hidden onChange={(e) => importJson(e.target.files?.[0])} /></label>
           </div>
-          <p className="muted small">資料存在這台裝置的瀏覽器（localStorage）；登入帳號後會自動同步到雲端，訪客模式不上傳。示範資料的日期會跟著今天自動調整。</p>
+          <p className="muted small">資料存在這台裝置的瀏覽器（localStorage）；Google 或 Email 登入會自動同步到雲端。匿名與訪客紀錄不會自動上傳。示範資料的日期會跟著今天自動調整。</p>
           <div className="danger-zone">
             <h4>危險操作</h4>
-            <p className="small muted">清除所有毛孩與紀錄，無法復原{cloud.user ? '（已登入：雲端與其他裝置也會一起清除）' : ''}。需要的話先匯出備份。</p>
+            <p className="small muted">清除所有毛孩與紀錄，無法復原{hasSync ? '（已登入：雲端與其他裝置也會一起清除）' : ''}。需要的話先匯出備份。</p>
             <button className="btn danger" onClick={() => confirm('清除所有資料？這無法復原。' + alsoCloud) && replaceState({ ...demoState(), pets: [], readings: [], days: [], observations: [], records: [], outings: [], activePet: '' })}>清除全部</button>
           </div>
         </Section>
@@ -207,17 +208,20 @@ function CloudBox() {
   const c = useCloud()
   const [busy, setBusy] = useState(false)
   if (c.status === 'off') return <Section title="🐾 顯示名稱"><AccountNickname /></Section>
+  const anonymous = c.user?.provider === 'anonymous'
+  const [logoutError, setLogoutError] = useState('')
   const logout = async () => {
+    if (anonymous && !confirm('登出後無法回到這個匿名帳號，並會清除本機的匿名毛孩紀錄。需要保留時，請先按「取消」，到「資料」匯出備份。確定登出嗎？')) return
     const n = pendingCount()
     if (n && !confirm(`還有 ${n} 筆資料沒上傳到雲端（可能沒網路）。登出後這些改動會留在這台裝置，但不會同步。確定登出？`)) return
-    const clear = confirm('登出後，要一併清除這台裝置上的毛孩資料嗎？\n・共用或借來的裝置：按「確定」清除（資料都在雲端，下次登入會同步回來）\n・自己的裝置：按「取消」保留')
+    const clear = anonymous || confirm('登出後，要一併清除這台裝置上的毛孩資料嗎？\n・共用或借來的裝置：按「確定」清除（資料都在雲端，下次登入會同步回來）\n・自己的裝置：按「取消」保留')
     setBusy(true)
     try {
       await signOutCloud(clear)
       if (clear && c.user) {
         try { localStorage.removeItem(nicknameKey(c.user.uid)) } catch { /* 儲存空間無法使用 */ }
       }
-    } finally { setBusy(false) }
+    } catch { setLogoutError('無法完成登出，請重新整理後確認帳號狀態。') } finally { setBusy(false) }
   }
   const syncNow = async () => { setBusy(true); try { await flushNow() } finally { setBusy(false) } }
 
@@ -228,18 +232,23 @@ function CloudBox() {
         <>
           <AccountNickname />
           <p className="small">{c.guest ? '目前是訪客模式：資料只存在這台裝置，不會同步。' : '尚未登入。'}</p>
-          <button className="btn" onClick={() => setGuest(false)}>登入 Google 或 Email 帳號</button>
-          <p className="muted small">登入後，這台裝置上現有的資料會一起上傳到你的帳號。</p>
+          <button className="btn" onClick={() => setGuest(false)}>選擇登入方式</button>
+          <p className="muted small">訪客紀錄會留在本機。如要轉移，請先匯出備份。</p>
         </>
       )}
       {c.user && (
         <>
           <AccountNickname key={c.user.uid} accountId={c.user.uid} onLogout={logout} busy={busy} />
+          {logoutError && <p role="alert">{logoutError}</p>}
+          {anonymous ? (
+            <p className="small">匿名登入中。毛孩紀錄只存在這個瀏覽器。登出或清除瀏覽器資料前，請先到「資料」匯出備份。</p>
+          ) : <>
           <p className={'small sync-state ' + c.sync} aria-live="polite">
             {PHASE[c.sync]}{c.sync === 'synced' && c.lastSync ? `（${when(c.lastSync)}）` : ''}{c.error ? `：${c.error}` : ''}
           </p>
           <div className="data-acts"><button className="btn sm ghost" onClick={syncNow} disabled={busy || c.sync === 'syncing'}>立即同步</button></div>
           <p className="muted small">改了資料約 1.5 秒後自動上傳；別台裝置改的也會即時出現在這裡。兩台同時拍同一天的鏡頭紀錄，分鐘數會合併、不會互相蓋掉。只有你自己的帳號讀得到。AI 通行碼不會上傳。</p>
+          </>}
         </>
       )}
     </Section>

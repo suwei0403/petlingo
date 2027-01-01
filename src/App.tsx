@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useAiMode } from './ai'
 import { useCam } from './camera'
-import { cloudConfigured, startCloud, useCloud } from './cloud'
+import { cloudConfigured, useCloud } from './cloud'
 import LoginGate from './components/LoginGate'
 import Camera from './pages/Camera'
 import Decode from './pages/Decode'
@@ -63,7 +63,6 @@ export default function App() {
   const ai = useAiMode()
   const cam = useCam()
   const cloud = useCloud()
-  useEffect(() => { void startCloud() }, [])
 
   if (r.startsWith('share=')) return <SharedView code={r.slice(6)} />
   if (r.startsWith('s=')) return <SharedView code={r.slice(2)} secure />
